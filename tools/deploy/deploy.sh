@@ -182,36 +182,69 @@ info "reload 完成"
 # 7. 本机冒烟：端口 8088 + Host 头，逐个断言
 # ---------------------------------------------------------------------------
 say "5/6 本机冒烟（$LOCAL_ORIGIN, Host: $DOMAIN）"
-check_local() { # path expect_code
-  local path="$1" want="$2" got
-  got="$(curl -sS -m 8 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN$path" 2>/dev/null || true)"
-  if [ "$got" = "$want" ]; then
-    info "$path -> $got"
-  else
-    printf '         %s -> %s（期望 %s）\n' "$path" "${got:-无响应}" "$want" >&2
-    return 1
-  fi
+
+# nginx -s reload 是**异步**的：HUP 发出即返回，旧 worker 要处理完手上的请求才退出。
+# 冒烟紧跟 reload 跑就可能命中旧 worker（旧配置）——2026-12-01 因此把「vhost 新增
+# /favicon.ico 301」误判成 404 并回滚了一次。所以每个断言都给一个期限：成功即过，超时才失败。
+SETTLE_SECONDS="${XUI_SETTLE_SECONDS:-10}"
+
+code_local() { # path -> http_code
+  curl -sS -m 8 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN$1" 2>/dev/null || true
 }
+type_local() { # path -> content_type
+  curl -sS -m 8 -o /dev/null -w '%{content_type}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN$1" 2>/dev/null || true
+}
+commit_local() { # -> 线上 .build-info 的 commit
+  curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/.build-info" 2>/dev/null \
+    | sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p' || true
+}
+
+# retry_until <描述> <期望值> <取值命令...>
+retry_until() {
+  local desc="$1" want="$2" got=""
+  shift 2
+  local deadline=$(( $(date +%s) + SETTLE_SECONDS ))
+  while :; do
+    got="$("$@" || true)"
+    if [ "$got" = "$want" ]; then
+      info "$desc -> $got"
+      return 0
+    fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      printf '         %s -> %s（期望 %s，已等 %ss）\n' "$desc" "${got:-无响应}" "$want" "$SETTLE_SECONDS" >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+}
+
 for spec in "/:302" "/showcase/:200" "/css/xui.css:200" "/locales/zh-CN.json:200" "/js/xui.js:200" "/.build-info:200"; do
-  check_local "${spec%:*}" "${spec##*:}" || rollback "本机冒烟失败：${spec%:*}"
+  retry_until "${spec%:*}" "${spec##*:}" code_local "${spec%:*}" \
+    || rollback "本机冒烟失败：${spec%:*}"
 done
 
 # 图标族单独断言：这三条最容易「文件在、但没生效」——
 # 根 /favicon.ico 靠 vhost 跳转，manifest 靠 default_type，任何一个漏了都是静默失败。
 for spec in "/favicon.ico:301" "/showcase/favicon.ico:200" "/showcase/og.png:200" "/showcase/apple-touch-icon.png:200"; do
-  check_local "${spec%:*}" "${spec##*:}" || rollback "图标冒烟失败：${spec%:*}"
+  retry_until "${spec%:*}" "${spec##*:}" code_local "${spec%:*}" \
+    || rollback "图标冒烟失败：${spec%:*}"
 done
 
-manifest_type="$(curl -sS -m 8 -o /dev/null -w '%{content_type}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/manifest.webmanifest" 2>/dev/null || true)"
-case "$manifest_type" in
-  application/manifest+json*) info "/showcase/manifest.webmanifest -> $manifest_type" ;;
-  *) rollback "manifest 的 Content-Type 是「${manifest_type:-空}」，浏览器会拒收（检查 vhost 的 default_type）" ;;
-esac
+manifest_type=""
+_deadline=$(( $(date +%s) + SETTLE_SECONDS ))
+while :; do
+  manifest_type="$(type_local /showcase/manifest.webmanifest)"
+  case "$manifest_type" in
+    application/manifest+json*) info "/showcase/manifest.webmanifest -> $manifest_type"; break ;;
+  esac
+  if [ "$(date +%s)" -ge "$_deadline" ]; then
+    rollback "manifest 的 Content-Type 是「${manifest_type:-空}」（期望 application/manifest+json，检查 vhost 的 default_type）"
+  fi
+  sleep 0.5
+done
 
-served_commit="$(curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/.build-info" 2>/dev/null | sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p')"
-if [ "$served_commit" != "$COMMIT" ]; then
-  rollback ".build-info 对不上：线上返回「${served_commit:-空}」，期望「$COMMIT」"
-fi
+retry_until ".build-info commit" "$COMMIT" commit_local \
+  || rollback ".build-info 对不上：线上不是本次版本 $COMMIT"
 info ".build-info commit = $COMMIT（与本次发布一致）"
 
 # ---------------------------------------------------------------------------
