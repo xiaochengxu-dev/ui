@@ -43,10 +43,10 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -74,8 +74,8 @@ jobs:
           cp -a deploy/xiaozhai/90-ui.conf "$STAGE/.deploy/90-ui.conf"
           cp -a tools/deploy/deploy.sh "$STAGE/.deploy/deploy.sh"
 
-          # 溯源信息：https://ui.xiaozhai.dev/.build-info
-          jq -n \
+          # 溯源信息：https://ui.xiaozhai.dev/.build-info（-c 输出紧凑单行 JSON）
+          jq -nc \
             --arg site "$SITE_URL/" \
             --arg repo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --arg commit "$SHORT_SHA" \
