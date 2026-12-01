@@ -174,25 +174,40 @@ npm run ci
 ### 自动发布：推送即上线
 
 ```bash
-git push origin main        # 就这样，剩下的交给 Actions
+git push origin main        # 就这样
 ```
 
-`.github/workflows/deploy.yml` 依次执行：
+链路里 **GitHub 侧不存任何服务器凭据**，只发一个带 HMAC-SHA256 签名的 HTTP 请求：
 
-1. **门禁**：`npm run verify` + `node scripts/ci-check.mjs`（不绿不发布）
-2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 时间 / 触发者 / run 链接）+ vhost + 远端部署脚本
-3. **传输**：`tar.gz` 通过 SSH stdin 直推 mf01（专用密钥，`restrict` + `command=` 锁死到部署入口）
-4. **落地**（`tools/deploy/deploy.sh`）：包内容校验 → 原子 rename 换目录（旧目录留作 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `.build-info` commit 比对）
-5. **公网断言**：`/` 必须 302 到 `https://ui.xiaozhai.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
+```
+GitHub push
+  → https://webhook.xiaozhai.dev/hooks/github      香港 nginx（*.xiaozhai.dev 泛域证书，只放行 /hooks/）
+  → frps :20073 → mf01 zhai-frpc → 127.0.0.1:9091  现成隧道，服务器不需要公网入站
+  → webhookd      校验签名 → 按 repo+branch 过滤 → 同 sha 去重 → 入队（**只入队，不执行**）
+  → webhook-worker 串行认领 → projects/xiaozhai-ui.sh
+  → 同步仓库 → 本仓门禁 → 打包 → tools/deploy/deploy.sh → 公网自校验
+```
+
+流水线在私有仓 `xiaozhai-dev/webhook` 的 `projects/xiaozhai-ui.sh`，依次做：
+
+1. **门禁**：`node scripts/verify.mjs` + `node scripts/ci-check.mjs`（不绿不发布，线上保持不动）
+2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 全 sha / 构建时间 / 触发者 / delivery）
+3. **落地**（本仓 `tools/deploy/deploy.sh`，与本地手工发布同一份）：包内容校验 → 原子 rename 换目录（旧版本留 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `.build-info` commit 比对）
+4. **公网自校验**：`/` 必须 302 到 `https://ui.xiaozhai.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
 
 任何一步失败都会**整体回滚**（站点目录 + vhost 一起还原并 reload），不会留下「文件换了但没生效」的中间态。
 
-`.github/workflows/ci.yml` 则在每次推送 / PR 上单独跑门禁，不做部署。
+> 早期方案是 GitHub Actions 直接 SSH 进 mf01，但那需要在 GitHub 存一把服务器私钥。
+> 现在改成 webhook：GitHub 只持有一把本项目的 HMAC secret（泄漏也只能伪造本仓的 push 事件，
+> 且签名不对会被拒），执行权完全留在服务器侧。
+
+`.github/workflows/ci.yml` 仍在每次推送 / PR 上跑门禁（纯校验、不部署），
+作用是让「这次提交能不能发」在 PR 页面上就能看到，不用等部署作业。
 
 ### 手动发布 / 演练 / 回滚
 
 ```powershell
-# 本机当前工作副本直接发（含未提交改动，.build-info 会标 -dirty）
+# 本机当前工作副本直接发（含未提交改动，.build-info 会标 -dirty）；紧急通道，走 SSH 而非 webhook
 ./tools/deploy-xiaozhai.ps1
 # 被执行策略拦截时：powershell -ExecutionPolicy Bypass -File tools/deploy-xiaozhai.ps1
 
@@ -205,46 +220,44 @@ git push origin main        # 就这样，剩下的交给 Actions
 ./tools/deploy-xiaozhai.ps1 -SkipConf
 ```
 
-GitHub 上也能手动触发：Actions → **Deploy** → Run workflow（勾 `dry_run` 只演练）。
-重发历史版本用 Actions 的 **Re-run**，不要 revert 提交。
+部署服务运维（在 mf01 上）：
+
+```bash
+bash ~/webhook/bin/ctl.sh status          # 队列 + 最近作业 + 健康
+bash ~/webhook/bin/ctl.sh logs xiaozhai-ui # 本项目最近一次作业日志
+bash ~/webhook/bin/ctl.sh retry-failed    # 把失败作业重新入队
+```
+
+GitHub 上也能重投：仓库 Settings → Webhooks → Recent Deliveries → **Redeliver**（同 sha 30 分钟内会去重）。
 
 回滚（远端）：
 
 ```bash
-# 回到上一个版本（发布过程中每个版本都会留一份 ui.prev）
+# 回到上一个版本（每次发布都会把旧目录留成 ui.prev）
 mv ~/zhai-demo/nginx/html/ui.prev ~/zhai-demo/nginx/html/ui \
   && docker exec zhai-demo-router nginx -s reload
 ```
 
 ### 一次性配置（换机 / 换密钥时照做）
 
-GitHub 仓库 secrets（Settings → Secrets and variables → Actions）：
+这条链路上只有**一把**密钥：`HOOK_SECRET_XIAOZHAI_UI`，两边必须一致。
 
-| Secret | 值 |
-| --- | --- |
-| `DEPLOY_HOST` | `190.92.241.251`（香港 frp 公网 SSH 入口） |
-| `DEPLOY_PORT` | `22023` |
-| `DEPLOY_USER` | `boyce` |
-| `DEPLOY_SSH_KEY` | CI 专用私钥（`ssh-keygen -t ed25519`，无口令，只放这里） |
-| `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -p 22023 190.92.241.251` 的输出（固定 host key，防中间人） |
+1. 服务器：`mf01:~/webhook/.env`（600）里有 `HOOK_SECRET_XIAOZHAI_UI=<随机串>`
+   （`~/webhook/tools/install-server.sh` 会给注册表里缺 secret 的项目自动生成）
+2. GitHub：仓库 Settings → Webhooks → `https://webhook.xiaozhai.dev/hooks/github`，
+   事件只勾 **Push**，Content type `application/json`，Secret 填上面那串
 
-mf01 侧（把 CI 公钥加进**公网入口的独立白名单**，自动带 `restrict` + `command=` 限制）：
+换 secret / 撤销：
 
 ```bash
-# 1) 更新部署入口 stub
-scp tools/deploy/xui-deploy.server mf01:/tmp/xui-deploy
-ssh mf01 "sudo XUI_STUB_SRC=/tmp/xui-deploy bash -s" < tools/deploy/install-server.sh
+# 服务器：改 .env 后重启 webhookd；GitHub：Webhook 里改 Secret
+sudo systemctl restart webhookd
 
-# 2) 授权 CI 公钥（签名：ssh mf01 "sudo XUI_PUBKEY='$(cat ci_deploy.pub)' bash -s" < ...）
-ssh mf01 "sudo XUI_PUBKEY='ssh-ed25519 AAAA...' bash -s" < tools/deploy/install-server.sh
-
-# 3) 撤销（换密钥时先撤再授；XUI_REVOKE=1）
-ssh mf01 "sudo XUI_REVOKE=1 XUI_PUBKEY='ssh-ed25519 AAAA...' bash -s" < tools/deploy/install-server.sh
+# 彻底下线本仓的自动发布：GitHub 里禁用/删除该 webhook（服务器侧无需任何改动）
 ```
 
-> 公网入口跑的是独立 sshd 实例（`/etc/ssh/sshd_tunnel_config`），密钥白名单是
-> `/etc/ssh/tunnel_keys/<user>`，与内网 `~/.ssh/authorized_keys` 互不影响 —— 撤销 CI
-> 不会影响本人 `ssh mf01`，CI 密钥泄漏也开不了 shell，只能触发部署入口。
+`tools/deploy/install-server.sh` 仍保留「给公网 SSH 入口追加/撤销受限公钥」的能力，
+但只用于**应急**（比如某次要绕过 webhook 从一台外来机器发布）；日常发布不需要它。
 
 ### 链路与文件
 
@@ -257,9 +270,10 @@ ssh mf01 "sudo XUI_REVOKE=1 XUI_PUBKEY='ssh-ed25519 AAAA...' bash -s" < tools/de
 | 站点根 | `mf01:~/zhai-demo/nginx/html/ui/`（容器内 `/usr/share/nginx/html/ui`） |
 | 上一版本 | `mf01:~/zhai-demo/nginx/html/ui.prev`（回滚用） |
 | vhost | `mf01:~/zhai-demo/nginx/conf.d/90-ui.conf`（本仓 `deploy/xiaozhai/90-ui.conf` 为唯一源） |
-| 部署入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`） |
-| 部署逻辑 | `tools/deploy/deploy.sh`（随包下发，本地与 CI 共用同一份） |
-| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 构建时间 / 发布者 / run 链接 |
+| 自动发布 | 私有仓 `xiaozhai-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
+| 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
+| 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
+| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery |
 | 缓存 | 全站 `no-cache`（文件名无内容哈希，发布即覆盖） |
 | `SSH` 入口 | 内网 `ssh mf01`（WireGuard `10.13.13.4`）· 公网 `ssh mf01-frp`（`190.92.241.251:22023`） |
 
