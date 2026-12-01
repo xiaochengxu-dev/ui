@@ -256,7 +256,7 @@ GitHub push
 | **首绘** | `index.html` 直链 7 个 CSS（不再经 `css/xui.css` 的 `@import` 链） | `@import` 要多等一整轮 RTT（本机实测 110–190 ms） |
 | **主题** | `<head>` 内联只读脚本，首帧前写好 `data-theme/data-skin/...` | 否则浅色用户会先看到一帧深色再跳（FOUC） |
 | **Service Worker** | `showcase/sw.js`，缓存名 = 构建号；**导航 network-first**、`/.build-info` 永远直连 | 缓存名随版本换 → 不留旧缓存；导航走网络 → 新构建号立刻生效，不抢自动刷新的活 |
-| **HTTP/3** | 未启用（香港边缘已带 `--with-http_v3_module`，但需放通 UDP 443 且是共享机器） | 落地步骤见 [deploy/hk/README.md](deploy/hk/README.md) |
+| **HTTP/3** | 已在香港边缘启用（`nginx-edge` 自带 `--with-http_v3_module`，`Alt-Svc: h3=":443"; ma=3600`），边缘改动不进本仓发布链路 | 落地与回滚见 [deploy/hk/README.md](deploy/hk/README.md) |
 
 门禁已经把上面这些钉住了（`ci-check.mjs` §4 性能口径 + §9 性能链路，
 `deploy.sh` 冒烟硬断言 gzip / `?v=` immutable / SW 构建号），**配了但没生效会直接红或整体回滚**。

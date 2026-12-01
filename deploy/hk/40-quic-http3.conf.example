@@ -1,38 +1,51 @@
 # =============================================================================
 # HTTP/3（QUIC）· 香港边缘 ui.xiaozhai.dev 的 server 块增量
 #
-# 这是「片段」，不是完整 vhost：把它合并进边缘上 ui.xiaozhai.dev 那个 server { }。
-# 本仓的自动发布链路**不包含**这个文件（见同目录 README.md 的落地三步）。
+# 状态：**2026-12-01 已应用**（见同目录 README.md 的应用记录与回滚命令）。
+# 这是「片段」不是完整 vhost：它是边缘 hk/xiaozhai.dev.conf 里 server 块的两处增量。
+# 本仓的自动发布链路**不包含**这个文件（边缘是共享机器，人工执行）。
 #
-# 前置条件（2026-12-01 已确认满足）：
-#   - 边缘 nginx 编译时带 --with-http_v3_module（nginx:stable-alpine / 1.30.7）
-#   - TLS 证书已在该 server 块里配置（QUIC 复用同一张证书）
-# 还需要人工确认：
-#   - UDP 443 真的能进来（安全组 + 若经 DNAT 转发到容器端口，UDP 也要有一条）
+# 前置条件（2026-12-01 已逐条实测满足）：
+#   - 边缘容器 nginx-edge（nginx:1.30.7-alpine，--network host）编译带 --with-http_v3_module
+#   - 同一 nginx 上 00-sites.conf / 00-sites-com.conf 早已开 h3，UDP 443 端到端可达
+#     （访问日志里有真实 HTTP/3.0 请求），所以安全组/防火墙不用动
+#   - 不加 reuseport：全站共享同一个 UDP 443 套接字，只有第一个 server 才需要 reuseport
 # =============================================================================
 
 server {
-    server_name ui.xiaozhai.dev;
+    # --- 原有监听不动 ---
+    listen 443 ssl http2;
+    # 注：`listen ... http2` 是既有写法（全站几十个 vhost 都这样），nginx 1.30 会告警但能跑；
+    # 哪天统一迁移成 `listen 443 ssl;` + `http2 on;` 时，别把 quic 那行漏掉。
 
-    # --- QUIC 监听 -----------------------------------------------------------
-    # reuseport 整个 nginx 只能写一次；同机其它 server 如果要开 QUIC，
-    # 它们写 `listen 443 quic;`（不带 reuseport）。
-    listen 443 quic reuseport;
-    listen 443 ssl;                 # 原有 TCP 监听保持不变
-    http2 on;                       # nginx 1.25.1+ 的写法；不要用 listen ... http2
+    # --- 新增：QUIC 监听（复用已存在的 UDP 443 套接字，reload 即可生效，不必重启容器）---
+    listen 443 quic;
 
-    # --- 向浏览器宣告 ---------------------------------------------------------
-    # ma=86400：一天内浏览器记住「可以试 h3」。
-    # 出问题把这一行删掉 + reload，浏览器会在 ma 到期后自然退回 h2（也可主动换网络/清缓存加速）。
-    # 只加在本 server 块：别的站点不受影响。
-    add_header Alt-Svc 'h3=":443"; ma=86400' always;
+    server_name xiaozhai.dev *.xiaozhai.dev;
 
-    # --- 原样保留的部分（示例，按现场实际填写）--------------------------------
-    # ssl_certificate     /etc/nginx/certs/xiaozhai.dev.fullchain.pem;
-    # ssl_certificate_key /etc/nginx/certs/xiaozhai.dev.key;
-    # location / {
-    #     proxy_pass http://mf01_upstream;   # → frps :20072 → mf01 :8088
-    #     proxy_http_version 1.1;
-    #     proxy_set_header Host $host;
-    # }
+    ssl_certificate     /etc/nginx/certs/xiaozhai.dev.fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/xiaozhai.dev.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;   # QUIC 走 TLS1.3，这条必须有
+
+    # --- 新增：向浏览器宣告 h3 ---
+    # ma=3600 与边缘其它站点一致：出问题最多 1 小时自然回退 h2。
+    # 只加在本 server 块：别的站点各自有自己的 Alt-Svc，互不影响。
+    add_header Alt-Svc 'h3=":443"; ma=3600' always;
+
+    add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:20072;   # → frps → mf01 zh-frpc → 8088
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;    # 演示站有 SSE/流式响应
+        proxy_cache     off;
+    }
 }

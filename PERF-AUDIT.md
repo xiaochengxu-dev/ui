@@ -3,9 +3,10 @@
 > 采样时间：2026-12-01 · 采样点：本机（Windows）→ 公网 → 香港 190.92.241.251
 > 这是一份工作笔记，不进发布白名单（`deploy.sh` 只打包 css/js/locales/tokens/showcase），不影响线上.
 >
-> **状态（2026-12-01 下午）：P0 / P1 / P2 已实施并实测，逐项前后数据见
-> [PERF-RESULTS.md](PERF-RESULTS.md)。P3（HTTP/3）因涉及共享边缘未动，
-> 落地材料在 [deploy/hk/README.md](deploy/hk/README.md)。**
+> **状态（2026-12-01 下午）：P0 / P1 / P2 / P3 全部实施并实测。逐项前后数据见
+> [PERF-RESULTS.md](PERF-RESULTS.md)；HTTP/3 的落地与回滚见
+> [deploy/hk/README.md](deploy/hk/README.md)（已在香港边缘 `nginx-edge` 启用，
+> `Alt-Svc: h3=":443"; ma=3600`）。**
 
 ---
 

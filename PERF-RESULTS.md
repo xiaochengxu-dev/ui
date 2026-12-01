@@ -94,7 +94,7 @@ node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 | 重复访问要回源 | **16 / 16** | **1 / 15** |
 | HTML / CSS `Content-Type` | `text/html` / `text/css` | **带 `; charset=utf-8`** |
 | 冷加载墙钟（本机→公网中位数） | 163.2 ms | 150.8 ms |
-| `Alt-Svc` | 无 | **仍然无**（HTTP/3 未启用，见 §七） |
+| `Alt-Svc` | 无 | **`h3=":443"; ma=3600`**（当天稍后在边缘启用，见 §五 P3） |
 
 逐条复核（`curl`，外网）：
 
@@ -175,11 +175,25 @@ node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
 
 ### P3 HTTP/3
 
-- 已确认香港边缘镜像（`nginx:stable-alpine` 1.30.7）**编译时带 `--with-http_v3_module`**，
-  不需要重编译；但它是**共享边缘**（同机还有 kvideo / music / nextcloud / plane / vault / registry），
-  且需要放通 UDP 443（含 DNAT 链路），属于本仓之外的基础设施改动。
-- 交付物：[`deploy/hk/README.md`](deploy/hk/README.md) + `deploy/hk/40-quic-http3.conf.example`
-  （含三步落地、验证命令、风险与回滚）。
+**已启用**（2026-12-01 当天下午补上，详见 [deploy/hk/README.md](deploy/hk/README.md)）。
+
+- 侦察结论：香港边缘是容器 `nginx-edge`（`nginx:1.30.7-alpine`，`--network host`），
+  **编译带 `--with-http_v3_module`**；同机 `00-sites.conf` / `00-sites-com.conf` 早在
+  2026-11-22 就全量开了 h3，日志里已有真实 `HTTP/3.0` 请求 → **UDP 443 端到端可达、
+  安全组不用改**；唯一漏网的就是 `xiaozhai.dev.conf`（2026-11-03 写的，早于 H3 上线）。
+- 改动：只给它加两行（`listen 443 quic;` + `add_header Alt-Svc 'h3=":443"; ma=3600' always;`），
+  与边缘其它站点同口径（`ma=3600`、不加 `reuseport`、共享既有 UDP 443 套接字）。
+- 生效方式：备份 → `docker exec nginx-edge nginx -t` → `nginx -s reload`
+  （**无需重启容器**：UDP 套接字已由其它 server 块创建，reload 直接复用）。
+  备份：`/etc/nginx/conf.d/xiaozhai.dev.conf.bak-h3-20261201-135945`。
+- 验证：`nginx -T` 生效配置里能看到这两行（第 2640 / 2656 行）；
+  外网 `curl -I https://ui.xiaozhai.dev/showcase/` 返回 `Alt-Svc: h3=":443"; ma=3600`；
+  同边缘三个 vhost 冒烟 200/302/404 正常，无回归。
+- 客户端侧：本机与无头浏览器都走 **TCP-only 代理**，Chromium 不会用 QUIC
+  （抓 `udp port 443` 为 0 包），所以"看不到 h3"是客户端环境限制；
+  真机 Chrome 用 DevTools → Network → **Protocol** 列确认（首次仍 h2，下一次新连接升 h3）。
+- 源文件同步：私有运维仓 `qcloud/xiaozhai-dev/hk/xiaozhai.dev.conf` 已同步
+  （sha256 `6cb3d5e6…`，与线上一致），否则下次照 RUNBOOK `scp` 会把 H3 覆盖掉。
 
 ---
 
@@ -202,8 +216,8 @@ node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
 
 ## 七、还没做的（明确留白）
 
-1. **HTTP/3 未启用**：等香港边缘那三步（见 deploy/hk/README.md）。它是共享机器，
-   我不擅自动它。
+1. **HTTP/3 已在边缘启用**（2026-12-01，见 §五 P3 与 deploy/hk/README.md）。
+   客户端侧请用真机 Chrome 的 Protocol 列确认；本机/无头浏览器走 TCP-only 代理，不会用 QUIC。
 2. **已发布**：`8d16cf2` 已由 webhook 部署上线（见 §四）。后续再改，push 即发布；
    发布后跑 `node scripts/bench.mjs --url https://ui.xiaozhai.dev` 复核。
 3. **`?v=` 让 HTML 每次发布都变**（本来就变），所以 HTML 的 304 无法消除 —— 这是自动刷新的代价，认了。
