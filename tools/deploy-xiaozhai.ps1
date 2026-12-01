@@ -20,10 +20,10 @@
   跳过 `npm run verify` 门禁（不建议；仅用于只改文案的紧急发布）。
 
 .EXAMPLE
-  pwsh tools/deploy-xiaozhai.ps1
+  ./tools/deploy-xiaozhai.ps1
 
 .EXAMPLE
-  pwsh tools/deploy-xiaozhai.ps1 -SkipConf
+  ./tools/deploy-xiaozhai.ps1 -SkipConf
 #>
 param(
   [string]$SshHost = "mf01",
@@ -95,7 +95,8 @@ $buildInfo = [ordered]@{
   deployer = "$env:USERNAME@$env:COMPUTERNAME"
   source   = "tools/deploy-xiaozhai.ps1"
 }
-$buildInfo | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $stage ".build-info") -Encoding UTF8
+# 注意：Set-Content -Encoding UTF8 在 Windows PowerShell 5.1 下会写 BOM，JSON 不该带 BOM
+[IO.File]::WriteAllText((Join-Path $stage ".build-info"), ($buildInfo | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ("    commit {0}{1}" -f $commit, $dirty)
 
 Invoke-Native "tar.exe" @("-czf", $tar, "-C", $stage, ".")
@@ -124,7 +125,10 @@ if ($SkipConf) {
 } else {
   Write-Host "5/6 同步 vhost + reload ..." -ForegroundColor Cyan
   $localHash = (Get-FileHash -Path $conf -Algorithm SHA256).Hash.ToLower()
-  $remoteHash = (& ssh.exe $SshHost "sha256sum $ConfDir/$ConfName 2>/dev/null | cut -d' ' -f1").Trim()
+  # 首次发布时远端还没有这个 conf，ssh 返回空 → 不能直接 .Trim()
+  $remoteHashRaw = & ssh.exe $SshHost "sha256sum $ConfDir/$ConfName 2>/dev/null | cut -d' ' -f1"
+  $remoteHash = @($remoteHashRaw) -join ''
+  $remoteHash = $remoteHash.Trim()
   $backup = "$ConfName.bak-$stamp"
   $uploaded = $false
   if ($remoteHash -eq $localHash) {

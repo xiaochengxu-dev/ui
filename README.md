@@ -153,10 +153,11 @@ npm run serve
 
 ```bash
 # 一条命令：门禁 → 打包（含 .build-info）→ scp → 原子替换 → vhost 同步 → nginx reload → 本机 + 公网验证
-pwsh tools/deploy-xiaozhai.ps1
+./tools/deploy-xiaozhai.ps1
+# 被执行策略拦截时：powershell -ExecutionPolicy Bypass -File tools/deploy-xiaozhai.ps1
 
 # 只更新静态文件，不动 vhost
-pwsh tools/deploy-xiaozhai.ps1 -SkipConf
+./tools/deploy-xiaozhai.ps1 -SkipConf
 ```
 
 链路：Cloudflare DNS（`*` 泛解析）→ 香港 nginx → frps 隧道 → mf01 的 `zhai-demo-router`（按 `Host` 分发）→
