@@ -80,31 +80,41 @@ node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 
 ---
 
-## 四、线上现状与部署后预期
+## 四、线上实测（部署后）
 
-线上（部署前实测，`https://ui.xiaozhai.dev`）：
+**发布记录**：`8d16cf2` · webhook 作业 `20261201T055116Z-8d16cf2` · 2026-12-01T05:51:19Z ·
+站点 build-id `8d16cf2@2026-12-01T05:51:19Z` · 改动 15 个文件 / +1656 行。
 
-| 指标 | 实测 |
-| --- | ---: |
-| 请求数 / 过线字节 | 16 / **280.5 KB**（零压缩） |
-| 重复访问要回源 | 16 / 16 |
-| `Content-Type` | `text/html`、`text/css`（**无 charset**） |
-| `Alt-Svc` | **无**（HTTP/3 未启用） |
-| 冷加载墙钟（本机→公网，3 次中位数） | 163.2 ms |
+| 指标 | 部署前 | 部署后（实测） |
+| --- | ---: | ---: |
+| 请求数 | 16 | 15 |
+| 样式表串行层数 | 2 | **1** |
+| 过线字节（wire） | 280.5 KB | **72.1 KB（−74.7%）** |
+| gzip 生效资源 | 0 / 16 | **15 / 15** |
+| 重复访问要回源 | **16 / 16** | **1 / 15** |
+| HTML / CSS `Content-Type` | `text/html` / `text/css` | **带 `; charset=utf-8`** |
+| 冷加载墙钟（本机→公网中位数） | 163.2 ms | 150.8 ms |
+| `Alt-Svc` | 无 | **仍然无**（HTTP/3 未启用，见 §七） |
 
-部署后预期（依据上面的 nginx 实测）：
+逐条复核（`curl`，外网）：
 
-| 指标 | 预期 |
-| --- | ---: |
-| 冷访问过线字节 | **≈ 72 KB**（−75%） |
-| 重复访问回源 | **1 个**（HTML 的 304） |
-| `Content-Type` | 带 `charset=utf-8` |
-| HTTP/3 | **仍然没有**——见 §七，需要改香港边缘 |
+```text
+/css/components.css?v=8d16cf2@2026-12-01T05:51:19Z
+  → 200 · Cache-Control: public, max-age=31536000, immutable · Content-Encoding: gzip · Vary: Accept-Encoding
+/css/components.css                       → 200 · Cache-Control: no-cache（外部直引安全）
+/showcase/sw.js                           → var BUILD_ID = "8d16cf2@2026-12-01T05:51:19Z"
+/showcase/ 页面                            → meta build-id = 8d16cf2@2026-12-01T05:51:19Z · 14 个 ?v= 引用 · defer 7 个 · 不再引 xui.css
+/showcase/og.png                          → Cache-Control: public, max-age=604800
+```
 
-部署后可用下面这条一次验完（`tools/deploy-xiaozhai.ps1` 已经内置这些检查，公网层只报警不回滚）：
+`deploy.sh` 的新增冒烟断言在真实发布里全部通过（`gzip /css/components.css -> gzip`、
+`带 ?v= 的 css -> immutable`、`不带 ?v= 的 css -> no-cache`、`页面资源版本化 -> yes`、
+`SW 缓存名 -> 8d16cf2@…`）；任何一条不满足都会整体回滚并保留 `ui.prev`。
+
+复测命令：
 
 ```powershell
-node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod
+node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
 ```
 
 ---
@@ -194,8 +204,8 @@ node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod
 
 1. **HTTP/3 未启用**：等香港边缘那三步（见 deploy/hk/README.md）。它是共享机器，
    我不擅自动它。
-2. **尚未发布**：所有改动都在工作区，`git push` 才会触发 webhook 自动发布。
-   发布后建议立刻跑一次 `node scripts/bench.mjs --url https://ui.xiaozhai.dev`。
+2. **已发布**：`8d16cf2` 已由 webhook 部署上线（见 §四）。后续再改，push 即发布；
+   发布后跑 `node scripts/bench.mjs --url https://ui.xiaozhai.dev` 复核。
 3. **`?v=` 让 HTML 每次发布都变**（本来就变），所以 HTML 的 304 无法消除 —— 这是自动刷新的代价，认了。
 4. **brotli 没上**：官方 nginx 镜像不带 `ngx_brotli`，gzip 已经拿到 75%，再上 brotli 只多省 ~11 KB，
    不值得为此换镜像。真要上，预压缩 `.br` + `brotli_static on`（需要模块）。
