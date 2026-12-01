@@ -6,7 +6,8 @@
   "scripts": {
     "verify": "node scripts/verify.mjs",
     "ci": "node scripts/verify.mjs && node scripts/ci-check.mjs",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "keywords": [
     "design-system",

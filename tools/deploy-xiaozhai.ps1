@@ -191,6 +191,56 @@ for ($i = 1; $i -le 8; $i++) {
 Write-Host ("  public .build-info commit -> {0}" -f $served)
 if ($served -ne $expected) { throw "线上 .build-info commit 是「$served」，期望「$expected」" }
 
+# 性能口径（2026-12 起）：压缩 / 版本化长缓存 / SW 缓存名。
+# 这三点已由 deploy.sh 在本机（127.0.0.1:8088）硬断言过；这里验的是
+# 「香港那一跳有没有把头部弄丢」。香港是 proxy_pass，正常应原样透传，
+# 所以这里只报警不回滚（公网表现受本仓之外的一层影响，不该让它挡住发布）。
+function Get-PublicHeaders([string]$path, [switch]$Gzip) {
+  $extra = @()
+  if ($Gzip) { $extra += "-H"; $extra += "Accept-Encoding: gzip" }
+  $json = (& curl.exe -sS -o NUL -w "%{header_json}" @extra --max-time 20 "https://$Domain$path") | ConvertFrom-Json
+  return $json
+}
+
+$cssHeaders = Get-PublicHeaders "/css/components.css" -Gzip
+$htmlHeaders = Get-PublicHeaders "/showcase/" -Gzip
+$publicEnc = [string]$cssHeaders.'content-encoding'
+$publicHtmlEnc = [string]$htmlHeaders.'content-encoding'
+Write-Host ("  public gzip   css -> {0} / html -> {1}" -f ($(if ($publicEnc) { $publicEnc } else { "未压缩" })), $(if ($publicHtmlEnc) { $publicHtmlEnc } else { "未压缩" }))
+if ($publicEnc -ne "gzip" -or $publicHtmlEnc -ne "gzip") {
+  Write-Host "  [警告] 公网响应没有 gzip：检查香港入口是否开启/改写了压缩（Content-Encoding 应透传）" -ForegroundColor Yellow
+}
+
+$versionedHeaders = Get-PublicHeaders "/css/components.css?v=$stamp"
+$plainHeaders = Get-PublicHeaders "/css/components.css"
+$versionedCc = [string]$versionedHeaders.'cache-control'
+$plainCc = [string]$plainHeaders.'cache-control'
+Write-Host ("  public cache  ?v= -> {0} | 无版本 -> {1}" -f $versionedCc, $plainCc)
+if ($versionedCc -notmatch 'immutable') {
+  Write-Host "  [警告] 带 ?v= 的 css 没有 immutable：检查香港入口是否改写了 Cache-Control" -ForegroundColor Yellow
+}
+if ($plainCc -notmatch 'no-cache') {
+  Write-Host "  [警告] 不带 ?v= 的 css 不是 no-cache：外部直接引 css/xui.css 的项目会被长缓存钉死" -ForegroundColor Yellow
+}
+
+$publicPage = (& curl.exe -sS --max-time 20 "https://$Domain/showcase/?cb=$stamp")
+$versionedRefs = ([regex]::Matches($publicPage, '\?v=')).Count
+Write-Host ("  public 页面带版本号的资源引用 -> {0} 个" -f $versionedRefs)
+if ($versionedRefs -lt 7) {
+  Write-Host "  [警告] 页面里的 css/js 引用没有带上 ?v=<build-id>（版本化注入没落地）" -ForegroundColor Yellow
+}
+
+$swBody = (& curl.exe -sS --max-time 20 "https://$Domain/showcase/sw.js")
+if ($swBody -match 'var BUILD_ID = "([^"]*)"') {
+  $swId = $Matches[1]
+  Write-Host ("  public sw.js BUILD_ID -> {0}" -f $swId)
+  if ($swId -eq "__XUI_BUILD_ID__" -or $swId -eq "") {
+    Write-Host "  [警告] sw.js 里的构建号还是占位符：SW 缓存会跨版本残留" -ForegroundColor Yellow
+  }
+} else {
+  Write-Host "  [警告] 线上 sw.js 里没有 BUILD_ID（Service Worker 缓存名没注入）" -ForegroundColor Yellow
+}
+
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $tar -Force -ErrorAction SilentlyContinue
 Write-Host "完成：https://$Domain/" -ForegroundColor Green

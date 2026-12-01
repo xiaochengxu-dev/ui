@@ -62,7 +62,7 @@ say "1/6 校验发布包"
 for item in css js locales tokens showcase; do
   [ -d "$SRC/$item" ] || die "包内缺少目录：$item/"
 done
-for f in css/xui.css showcase/index.html .build-info; do
+for f in css/xui.css showcase/index.html showcase/sw.js .build-info; do
   [ -f "$SRC/$f" ] || die "包内缺少文件：$f"
 done
 [ -f "$SRC/.deploy/$CONF_NAME" ] || info "包内无 .deploy/$CONF_NAME，本次只更新静态文件（不动 vhost）"
@@ -124,6 +124,30 @@ if [ -f "$PAGE_FILE" ] && grep -q 'name="xui-build-id"' "$PAGE_FILE"; then
   info "页面构建号：$BUILD_ID"
 else
   info "页面里没有 build-id 占位符，跳过注入（该页面不会自动刷新）"
+fi
+
+# 静态资源版本化：给页面里的 css/js 引用追加 ?v=<build-id>。
+# 配合 vhost 的 map（带 v= 才 immutable），重复访问从「20 个 304 回源」降到「1 个」。
+# 先抹掉已有版本号再统一追加，保证脚本可以重复执行而不叠加。
+VERSIONED=0
+if [ -f "$PAGE_FILE" ]; then
+  sed -E -i 's#((src|href)="[^"]*\.(css|js))\?v=[^"]*"#\1"#g' "$PAGE_FILE"
+  sed -E -i "s#((src|href)=\"[^\"]*\.(css|js))\"#\1?v=${BUILD_ID}\"#g" "$PAGE_FILE"
+  VERSIONED="$(grep -F -c "?v=${BUILD_ID}" "$PAGE_FILE" || true)"
+  info "静态资源版本化：${VERSIONED:-0} 个 css/js 引用 → ?v=${BUILD_ID}"
+else
+  info "页面文件不存在，跳过版本化"
+fi
+
+# Service Worker：缓存名必须跟着构建号走，否则旧缓存会跨版本残留
+SW_FILE="$NEW/showcase/sw.js"
+SW_INJECTED=0
+if [ -f "$SW_FILE" ]; then
+  sed -i "s|__XUI_BUILD_ID__|${BUILD_ID}|g" "$SW_FILE"
+  SW_INJECTED=1
+  info "Service Worker 缓存名：xui-${BUILD_ID}"
+else
+  info "包内没有 showcase/sw.js，跳过 SW 缓存名注入"
 fi
 
 SWAPPED=0
@@ -273,11 +297,58 @@ if [ "$INJECTED" = "1" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# 性能口径断言（2026-12 起）：压缩、版本化长缓存、SW 缓存名。
+# 这三条「配了但没生效」都是静默的——只有头部能证明它真的落地了。
+# ---------------------------------------------------------------------------
+encoding_local() { # path -> content-encoding（必须显式声明 Accept-Encoding，curl 默认不带）
+  curl -sS -m 8 -o /dev/null -D - -H "Accept-Encoding: gzip" -H "Host: $DOMAIN" "$LOCAL_ORIGIN$1" 2>/dev/null \
+    | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ee]ncoding: *//p' | head -1 || true
+}
+cc_local() { # path -> cache-control
+  curl -sS -m 8 -o /dev/null -D - -H "Host: $DOMAIN" "$LOCAL_ORIGIN$1" 2>/dev/null \
+    | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: *//p' | head -1 || true
+}
+page_versioned() { # 页面里带版本的 css/js 引用数是否达标（直链 7 个 css + 7 个 js）
+  local n
+  n="$(curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/?cb=$STAMP" 2>/dev/null \
+      | grep -F -c "?v=${BUILD_ID}" || true)"
+  if [ "${n:-0}" -ge 7 ]; then echo yes; else echo "no(${n:-0})"; fi
+}
+sw_build_id() { # -> sw.js 里注入的构建号
+  curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/sw.js" 2>/dev/null \
+    | sed -n 's/.*var BUILD_ID = "\([^"]*\)".*/\1/p' | head -1 || true
+}
+
+retry_until "gzip /css/components.css" "gzip" encoding_local "/css/components.css" \
+  || rollback "静态压缩没生效：/css/components.css 没有 Content-Encoding: gzip（检查 vhost 的 gzip / gzip_types）"
+retry_until "gzip /showcase/ (HTML)" "gzip" encoding_local "/showcase/" \
+  || rollback "HTML 没被压缩（gzip_min_length / gzip_types 检查一下）"
+
+case "$(cc_local "/css/components.css?v=${BUILD_ID}")" in
+  *immutable*) info "带 ?v= 的 css -> immutable 长缓存" ;;
+  *) rollback "带 ?v= 的 css 没拿到 immutable（检查 vhost 的 map \$args \$xui_asset_cache）" ;;
+esac
+case "$(cc_local "/css/components.css")" in
+  *no-cache*) info "不带 ?v= 的 css -> no-cache（外部直引 xui.css 不会被钉死）" ;;
+  *) rollback "不带 ?v= 的 css 不再是 no-cache：外部项目直接引 css/xui.css 会被长缓存钉在旧版本" ;;
+esac
+
+retry_until "页面资源版本化" "yes" page_versioned \
+  || rollback "页面里的 css/js 引用没有带上 ?v=$BUILD_ID（版本化注入没落地）"
+
+if [ "$SW_INJECTED" = "1" ]; then
+  retry_until "SW 缓存名" "$BUILD_ID" sw_build_id \
+    || rollback "sw.js 里的构建号不是本次版本（旧 cache 会跨版本残留）"
+  info "SW 缓存名 = xui-$BUILD_ID（activate 时会清掉上一版）"
+fi
+
+# ---------------------------------------------------------------------------
 # 8. 收尾
 # ---------------------------------------------------------------------------
 say "6/6 完成"
 info "站点：$SITE_ROOT"
 info "版本：$COMMIT（${BUILT_AT:-?}）"
 [ "$INJECTED" = "1" ] && info "构建号：$BUILD_ID（页面轮询 .build-info，发布后自动刷新）"
+info "性能口径：gzip + 版本化 immutable 缓存（?v=${BUILD_ID}）+ SW 缓存名 xui-${BUILD_ID}"
 info "回滚：mv $PREV $SITE_ROOT && docker exec $CONTAINER nginx -s reload"
 info "公网验证由调用方完成（webhook 流水线会再断言 https://$DOMAIN/ 的 302 与 /showcase/ 的 200）"

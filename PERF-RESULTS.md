@@ -1,0 +1,228 @@
+# 性能实施记录 · 2026-12-01
+
+> 配套：[PERF-AUDIT.md](PERF-AUDIT.md)（问题分析与取证）。
+> 这份记录的是**实施**：改了什么、改前改后各测出什么、怎么复现。
+> 所有数字都是实测，不是估算；测法见文末「测量方法」。
+
+---
+
+## 一、总览
+
+| 指标 | 实施前 | 实施后 | 变化 |
+| --- | ---: | ---: | --- |
+| 一次冷访问的请求数 | 16 | 15 | −1（@import 链被拍平） |
+| 样式表串行层数 | 2 层 | 1 层 | **少了整整一轮 RTT** |
+| 实际过线字节（wire） | 280.5 KB | **72.5 KB** | **−74.6%** |
+| gzip 生效资源 | 0 / 16 | 15 / 15 | 全站压缩 |
+| 重复访问要回源的请求 | **16 / 16** | **1 / 15** | 只剩 HTML 一个 304 |
+| 二次访问 / 断网 | 白屏 | **Service Worker 兜底**（实测停服后仍完整渲染） | 离线可用 |
+
+---
+
+## 二、本地服务实测（`npm run bench`）
+
+同一台机器、同一份站点内容，只换代码：
+
+| 指标 | 实施前 | 实施后 |
+| --- | ---: | ---: |
+| 请求数（css + @import + js） | 16（2 + 6 + 7） | 15（7 + 0 + 7） |
+| 样式表串行层数 cssDepth | 2 | **1** |
+| 明文总量 | 280.5 KB | 284.8 KB |
+| 过线总量 wire | 280.5 KB | **72.5 KB（−74.6%）** |
+| 压缩生效 | 0 / 16 | 15 / 15 |
+| 重复访问要回源 | 16 / 16 | **1 / 15（只剩 HTML）** |
+| 冷加载墙钟（本地中位数，噪声大） | 20.1 ms | 21.6 ms |
+| HTML Content-Type | `text/html; charset=utf-8` | 同（Node 服务本来就带） |
+
+> 明文略增 4.3 KB：新增了 head 内联主题引导、SW 注册脚本和 14 个 `?v=`。
+> 压缩后这部分只多 ~0.7 KB，换来「无深色闪帧 + 离线可用」，值。
+>
+> 墙钟在本地几乎看不出差别（LAN + 空载），**真正的差别在弱网和跨地域**，
+> 所以核心指标是「过线字节」和「回源次数」，不是本地毫秒数。
+
+复现：
+
+```powershell
+npm run bench                                   # 当前状态
+node scripts/bench.mjs --json .tmp/after.json --label after
+node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
+```
+
+---
+
+## 三、nginx 层实测（真实 nginx，隔离实例）
+
+**方法**：在 mf01 上用 `nginx 1.30.8` 起了两个**临时实例**（`127.0.0.1:18098` 旧配置 /
+`18099` 新配置，独立 pid/日志/prefix，服务同一份站点副本），跑完即销毁。
+线上 8088 端口和 `zhai-demo-router` 容器**全程未被触碰**（`docker ps` 无重启）。
+
+`nginx -t`：旧配置 **OK** / 新配置 **OK**（没有告警，`charset_types` 的重复 MIME 警告已修掉）。
+
+| 请求 | 旧 vhost | 新 vhost |
+| --- | --- | --- |
+| `/showcase/` | 200 · `text/html` · **无压缩** · `no-cache` | 200 · `text/html; charset=utf-8` · **gzip** · `Vary: Accept-Encoding` · `no-cache` |
+| `/css/components.css` | 200 · `text/css` · 无压缩 · `no-cache` | 200 · `text/css; charset=utf-8` · **gzip** · `no-cache`（外部直引仍安全） |
+| `/css/components.css?v=abc` | 200 · `no-cache` | 200 · **`public, max-age=31536000, immutable`** |
+| `/js/xui.js?v=abc` | 200 · `no-cache` | 200 · **immutable** |
+| `/showcase/og.png` | 200 · `no-cache` | 200 · **`public, max-age=604800`** |
+| `/showcase/icon-192.png` | 200 · `no-cache` | 200 · **`public, max-age=604800`** |
+| `/showcase/manifest.webmanifest` | 200 · `application/manifest+json` · 无压缩 | 200 · `application/manifest+json; charset=utf-8` · **gzip** |
+| `/` | 302 · `Location: /showcase/` | 302 · `Location: /showcase/`（不变） |
+| `/favicon.ico` | 301 · `Location: /showcase/favicon.ico` | 301（不变） |
+
+**过线字节（带 `Accept-Encoding: gzip`）**
+
+| 资源 | 旧 | 新 | 省 |
+| --- | ---: | ---: | ---: |
+| `/showcase/` (HTML) | 40 346 | **8 142** | 79.8% |
+| `/css/components.css` | 48 977 | **8 224** | 83.2% |
+| `/js/components.js` | 70 510 | **16 063** | 77.2% |
+
+---
+
+## 四、线上现状与部署后预期
+
+线上（部署前实测，`https://ui.xiaozhai.dev`）：
+
+| 指标 | 实测 |
+| --- | ---: |
+| 请求数 / 过线字节 | 16 / **280.5 KB**（零压缩） |
+| 重复访问要回源 | 16 / 16 |
+| `Content-Type` | `text/html`、`text/css`（**无 charset**） |
+| `Alt-Svc` | **无**（HTTP/3 未启用） |
+| 冷加载墙钟（本机→公网，3 次中位数） | 163.2 ms |
+
+部署后预期（依据上面的 nginx 实测）：
+
+| 指标 | 预期 |
+| --- | ---: |
+| 冷访问过线字节 | **≈ 72 KB**（−75%） |
+| 重复访问回源 | **1 个**（HTML 的 304） |
+| `Content-Type` | 带 `charset=utf-8` |
+| HTTP/3 | **仍然没有**——见 §七，需要改香港边缘 |
+
+部署后可用下面这条一次验完（`tools/deploy-xiaozhai.ps1` 已经内置这些检查，公网层只报警不回滚）：
+
+```powershell
+node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod
+```
+
+---
+
+## 五、逐项变更
+
+### P0-1 静态压缩（gzip）
+
+- `deploy/xiaozhai/90-ui.conf`：`gzip on` + `gzip_vary` + `gzip_comp_level 6` +
+  `gzip_min_length 256` + `gzip_proxied any` + `gzip_types`（显式列 css/js/json/svg/webmanifest）。
+- `scripts/serve.mjs`：本地也按同一口径 gzip（`Content-Encoding` + `Vary`），本地/线上不再两套行为。
+- **为什么放 mf01 而不是香港**：香港是 `proxy_pass`，会原样透传 `Content-Encoding`；
+  本仓能改的只有 mf01 的 vhost。若将来香港也开 gzip，必须加 `proxy_set_header Accept-Encoding ""`，
+  免得两层各压一次。
+
+### P0-2 版本化 + 长缓存（`?v=<build-id>`）
+
+- `tools/deploy/deploy.sh`：发布时给页面里 14 个 css/js 引用追加 `?v=<commit>@<builtAt>`，
+  先抹旧版本号再统一追加 → **幂等**（已模拟验证：跑 1 次和跑 3 次结果一致，都是 14 个）。
+- `deploy/xiaozhai/90-ui.conf`：`map $args $xui_asset_cache` —— 带 `v=` 才
+  `immutable`，不带版本号仍然 `no-cache`（保证外部项目直接引 `css/xui.css` 不会被钉死）。
+- 图标族 / og.png：`max-age=604800`（文件名不变、内容基本不变）。
+- HTML 保持 `no-cache`：构建号和自动刷新依赖它每次回源确认。
+
+### P1-1 干掉 `@import` 瀑布
+
+- `showcase/index.html`：把 `css/xui.css`（445 B 的壳 + 6 条 `@import`）换成 7 个直链，
+  层叠顺序与 `xui.css` 完全一致。`css/xui.css` 本身保留，供外部项目一站式引用。
+- 收益：首绘少一整轮串行 RTT（本机测 CSS 单请求 TTFB 110–190 ms）。
+- 门禁：`ci-check.mjs` 断言「不许再引 xui.css」+「6 个直链顺序不许乱」。
+
+### P1-2 主题引导（消除深色闪帧）
+
+- `showcase/index.html` 的 `<head>` 内联一段只读脚本，抢在首帧前把
+  `data-theme / data-skin / data-density / data-motion / lang / data-window` 写好。
+- 口径与 `js/theme.js` 的 `applyDOM()` 对齐（`amber`/`default`/`full` 是**删属性**不是设值；
+  `system` 按 `prefers-color-scheme` 解析；URL 深链优先级最高）。
+- 已知例外：`skin=custom` 需要 `deriveAccentPalette()` 现算色阶，内联脚本算不了，会留一帧默认色。
+
+### P1-3 `defer` + 轮询超时 + charset
+
+- 7 个 `<script>` 加 `defer`（不改变执行顺序，但不再阻塞可交互）。
+- `js/build.js`：`fetch` 加 `AbortController` 8s 超时 —— 原来的 `tick()` 是「等本次结束才排下一次」，
+  fetch 在坏路径上挂死就等于轮询静默停摆。
+- nginx `charset utf-8` + `charset_types text/css application/json application/manifest+json image/svg+xml`
+  （只列默认表里没有的，否则 `nginx -t` 会告警 duplicate MIME type）。
+
+### P2 Service Worker（离线 + 二次访问零回源）
+
+- 新增 `showcase/sw.js`：缓存名 = 构建号（`__XUI_BUILD_ID__` 由发布脚本注入）。
+  - **导航永远 network-first**（新构建号立刻生效，绝不把旧 HTML 塞回给用户）；
+  - **`/.build-info` 永远直连**（缓存住它 = 自动刷新永久失效）；
+  - 版本化静态资源 cache-first（`v` 对不上本次构建的请求直接放行，不污染新缓存）；
+  - activate 时清掉其它 `xui-*` 缓存。
+- `showcase/index.html` 注册：`updateViaCache: "none"`，首次安装不刷新，
+  换上新 SW 才 `controllerchange → reload` 一次。
+- **实测**：本地停掉服务后再刷新，页面**完整渲染**（截图字节完全一致）→ 离线兜底生效。
+
+### P3 HTTP/3
+
+- 已确认香港边缘镜像（`nginx:stable-alpine` 1.30.7）**编译时带 `--with-http_v3_module`**，
+  不需要重编译；但它是**共享边缘**（同机还有 kvideo / music / nextcloud / plane / vault / registry），
+  且需要放通 UDP 443（含 DNAT 链路），属于本仓之外的基础设施改动。
+- 交付物：[`deploy/hk/README.md`](deploy/hk/README.md) + `deploy/hk/40-quic-http3.conf.example`
+  （含三步落地、验证命令、风险与回滚）。
+
+---
+
+## 六、门禁与冒烟同步（否则 CI 会红 / 发布不会生效）
+
+| 位置 | 新增断言 |
+| --- | --- |
+| `scripts/ci-check.mjs` §1 | 必需文件加 `showcase/sw.js`（24 项） |
+| `scripts/ci-check.mjs` §3 | JS 语法检查覆盖 `showcase/sw.js`（12 个） |
+| `scripts/ci-check.mjs` §4 | vhost 性能口径 8 条：`gzip on` / `gzip_vary` / `gzip_types` / `gzip_proxied` / `charset utf-8` / `map $args` / `$xui_asset_cache` / css-js location（判前先剥注释并折叠空白，注释里提到不算） |
+| `scripts/ci-check.mjs` §9（新） | 首绘不瀑布（不许引 xui.css + 6 个直链顺序）· `defer` 全覆盖 · 主题引导在 `<head>` · SW 注册/占位/放行 `.build-info` · deploy 注入 `?v=` 与 SW 构建号 · 本地服务同口径 · 轮询超时 |
+| `tools/deploy/deploy.sh` §1 | 包内必须有 `showcase/sw.js` |
+| `tools/deploy/deploy.sh` §2 | 注入 `?v=<build-id>`（幂等）+ 注入 SW 构建号 |
+| `tools/deploy/deploy.sh` §5 | **硬断言**：gzip 真的生效（css + HTML）· 带 `?v=` 是 immutable · 不带 `?v=` 仍 no-cache · 页面 14 个引用带版本 · sw.js 构建号一致；任一失败整体回滚 |
+| `tools/deploy-xiaozhai.ps1` §5 | **报警级**（公网层受香港一跳影响，不该挡住发布）：gzip / immutable / no-cache / 页面 `?v=` / sw.js 构建号 |
+
+`npm run ci` 当前：**verify 50/50 + ci-check 14/14 全绿**。
+
+---
+
+## 七、还没做的（明确留白）
+
+1. **HTTP/3 未启用**：等香港边缘那三步（见 deploy/hk/README.md）。它是共享机器，
+   我不擅自动它。
+2. **尚未发布**：所有改动都在工作区，`git push` 才会触发 webhook 自动发布。
+   发布后建议立刻跑一次 `node scripts/bench.mjs --url https://ui.xiaozhai.dev`。
+3. **`?v=` 让 HTML 每次发布都变**（本来就变），所以 HTML 的 304 无法消除 —— 这是自动刷新的代价，认了。
+4. **brotli 没上**：官方 nginx 镜像不带 `ngx_brotli`，gzip 已经拿到 75%，再上 brotli 只多省 ~11 KB，
+   不值得为此换镜像。真要上，预压缩 `.br` + `brotli_static on`（需要模块）。
+5. **隧道税没消**：每个请求仍要 HK → frps → mf01 多花 ~60 ms。长期解法是把静态目录直接放香港，
+   或给香港加一层代理缓存 —— 比 HTTP/3 值钱得多。
+
+---
+
+## 八、测量方法（可复现）
+
+```powershell
+# 1) 本地前后对比：scripts/bench.mjs 自带起停服务
+node scripts/bench.mjs --json .tmp/perf/after-local.json --label after
+node scripts/bench.mjs --compare .tmp/perf/before-local.json .tmp/perf/after-local.json
+
+# 2) 线上：同一份基准打公网
+node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod
+
+# 3) nginx 层（本文 §三 的测法）：起两个临时实例，跑完即销毁
+#    - 同一份站点副本，root 指向 /tmp/xui-verify/site/ui
+#    - 只改 listen 端口与被测 vhost，其余逐字相同
+#    - nginx -t 两个都要过，再用 curl -H 'Accept-Encoding: gzip' 对比响应头
+```
+
+`scripts/bench.mjs` 的口径（为什么这么算）：
+
+- `bytes.raw` = 解压后字节；`bytes.wire` = **实际过线字节**（压缩开关只体现在这里）；
+- `cssDepth` = 样式表最深串行层数（`@import` 会让第 2 层必须等第 1 层回来）；
+- `repeatLoad.revalidate` = 由 `Cache-Control` 推导的「重复访问还必须发出去的请求数」
+  （`no-cache`/`no-store`/`max-age=0` → 要回源；`max-age>0`/`immutable` → 命中本地缓存）。

@@ -35,19 +35,24 @@ xiaozhai-dev-ui/
 │   └── en-US.json
 ├── scripts/
 │   ├── verify.mjs           # 零依赖设计系统门禁（未定义变量 + 硬编码色值扫描 + 全皮肤 WCAG 对比度 + 词典对齐）
-│   └── serve.mjs            # 零依赖本地静态预览服务
+│   ├── serve.mjs            # 零依赖本地静态预览服务（gzip / ?v= 长缓存 / 构建号，口径与线上一致）
+│   ├── bench.mjs            # 加载基准：请求数 / 过线字节 / 串行层数 / 回源次数，改前改后可对比
+│   └── ci-check.mjs         # 可发布性门禁（资源引用 / 语法 / vhost 约定 / 性能口径 / 仓库卫生）
 ├── showcase/                # 交互式组件展厅 + 4大软件场景实时演示
 │   ├── index.html
 │   ├── showcase.css
 │   ├── showcase.js
+│   ├── sw.js                # Service Worker：缓存名=构建号，导航 network-first，离线兜底
 │   ├── favicon.svg          # 图标视觉源：其余栅格图标都按这份几何生成
 │   ├── favicon.ico          # 16/32/48 兜底（老客户端 / 书签 / 抓取器）
 │   ├── apple-touch-icon.png # iOS / iPadOS 添加到主屏
 │   ├── icon-192.png · icon-512.png · icon-maskable-512.png
 │   ├── manifest.webmanifest # PWA 安装 / 主屏图标清单
 │   └── og.png               # 1200×630 链接预览卡（og:image / twitter:image）
-├── deploy/xiaozhai/
-│   └── 90-ui.conf           # ui.xiaozhai.dev 的 nginx vhost（mf01 演示分发层）
+├── deploy/
+│   ├── xiaozhai/
+│   │   └── 90-ui.conf       # ui.xiaozhai.dev 的 nginx vhost（mf01 演示分发层）
+│   └── hk/                  # 香港边缘的 HTTP/3 落地说明（本仓不自动发布，需人工执行）
 ├── tools/
 │   ├── deploy-xiaozhai.ps1  # 发布到 https://ui.xiaozhai.dev（打包 → scp → 原子替换 → reload → 验证）
 │   └── gen-icons.ps1        # 图标 / 分享卡生成器（GDI+，零依赖）
@@ -162,8 +167,13 @@ npm run serve
 # 设计系统门禁（变量完整性 / 零硬编码色值 / 全皮肤 WCAG 对比度 / 词典一致性）
 npm run verify
 
-# CI 用的完整门禁 = 设计系统门禁 + 可发布性门禁（资源引用 / JS·JSON 语法 / vhost 约定 / 脚本编码）
+# CI 用的完整门禁 = 设计系统门禁 + 可发布性门禁（资源引用 / JS·JSON 语法 / vhost 约定 / 性能口径 / 脚本编码）
 npm run ci
+
+# 加载基准：请求数 / 过线字节 / 样式表串行层数 / 重复访问回源数（改前改后各跑一次即可对比）
+npm run bench
+node scripts/bench.mjs --url https://ui.xiaozhai.dev   # 直接量线上
+node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 ```
 
 > 本仓零依赖：克隆下来就能跑，没有 `npm install` 这一步。CI 里有一条「确认仍是零依赖」的检查，
@@ -230,6 +240,27 @@ GitHub push
 要关掉自动刷新：删掉 `showcase/index.html` 里的 `<script src="../js/build.js"></script>`
 （或调用 `XUI.build.watch({ enabled: false })`）；没有构建号时只做「基线比对」——
 只认打开页面之后发生的变化，不会平白刷新。
+
+### 性能口径：压缩 / 长缓存 / Service Worker / HTTP3
+
+改完实测：**过线字节 280.5 KB → 72.5 KB（−74.6%）**，**重复访问回源 16 个 → 1 个**，
+二次访问与断网由 Service Worker 兜底。完整前后数据见 [PERF-RESULTS.md](PERF-RESULTS.md)，
+问题取证见 [PERF-AUDIT.md](PERF-AUDIT.md)。
+
+| 机制 | 做法 | 为什么这么做 |
+| --- | --- | --- |
+| **静态压缩** | mf01 vhost `gzip on` + `gzip_vary` + 显式 `gzip_types`（nginx 默认只压 `text/html`）；`scripts/serve.mjs` 同口径 | 香港边缘是 `proxy_pass`，`Content-Encoding` 原样透传，所以在 mf01 压就能生效 |
+| **长缓存** | 发布时给 14 个 css/js 引用追加 `?v=<build-id>`；`map $args` 让**带 `v=` 才 immutable**，不带版本号仍 `no-cache` | 文件名没有内容哈希，用查询串当版本；外部项目直引 `css/xui.css` 时没有版本号，必须保持可刷新 |
+| **HTML** | 始终 `no-cache`（304 很便宜） | 构建号与自动刷新依赖它每次回源确认 |
+| **图标族** | `favicon.* / icon-*.png / apple-touch-icon / og.png` → `max-age=604800` | 内容基本不变，别让它们跟着每次访问排队回源 |
+| **首绘** | `index.html` 直链 7 个 CSS（不再经 `css/xui.css` 的 `@import` 链） | `@import` 要多等一整轮 RTT（本机实测 110–190 ms） |
+| **主题** | `<head>` 内联只读脚本，首帧前写好 `data-theme/data-skin/...` | 否则浅色用户会先看到一帧深色再跳（FOUC） |
+| **Service Worker** | `showcase/sw.js`，缓存名 = 构建号；**导航 network-first**、`/.build-info` 永远直连 | 缓存名随版本换 → 不留旧缓存；导航走网络 → 新构建号立刻生效，不抢自动刷新的活 |
+| **HTTP/3** | 未启用（香港边缘已带 `--with-http_v3_module`，但需放通 UDP 443 且是共享机器） | 落地步骤见 [deploy/hk/README.md](deploy/hk/README.md) |
+
+门禁已经把上面这些钉住了（`ci-check.mjs` §4 性能口径 + §9 性能链路，
+`deploy.sh` 冒烟硬断言 gzip / `?v=` immutable / SW 构建号），**配了但没生效会直接红或整体回滚**。
+
 
 ### 手动发布 / 演练 / 回滚
 
@@ -301,7 +332,9 @@ sudo systemctl restart webhookd
 | 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
 | 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
 | 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |
-| 缓存 | 全站 `no-cache`（文件名无内容哈希，发布即覆盖） |
+| 缓存 | HTML `no-cache`；css/js 带 `?v=<build-id>` 时一年 `immutable`，不带版本号仍 `no-cache`；图标族一周 |
+| 压缩 | mf01 vhost `gzip`（显式 `gzip_types` + `gzip_vary`）；实测 280.5 KB → 72.5 KB |
+| 离线 | `showcase/sw.js`（缓存名 = 构建号，导航 network-first）—— 见 [PERF-RESULTS.md](PERF-RESULTS.md) |
 | `SSH` 入口 | 内网 `ssh mf01`（WireGuard `10.13.13.4`）· 公网 `ssh mf01-frp`（`190.92.241.251:22023`） |
 
 > 运维档案（链路、排障、回归清单）见私有仓 `qcloud/xiaozhai-dev/`。

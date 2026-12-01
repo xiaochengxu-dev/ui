@@ -43,6 +43,8 @@ const required = [
   "showcase/index.html",
   "showcase/showcase.js",
   "showcase/showcase.css",
+  // Service Worker：二次访问零回源 + 断网兜底；缺了 PWA 只剩"能装"
+  "showcase/sw.js",
   // 图标族：缺任何一个，标签页 / 主屏 / 链接预览就退回默认图标或空白
   "showcase/favicon.svg",
   "showcase/favicon.ico",
@@ -131,6 +133,7 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
     }
   }
   if (fs.existsSync(path.join(ROOT, "showcase", "showcase.js"))) jsFiles.push("showcase/showcase.js");
+  if (fs.existsSync(path.join(ROOT, "showcase", "sw.js"))) jsFiles.push("showcase/sw.js");
   const bad = [];
   for (const f of jsFiles) {
     try {
@@ -151,6 +154,10 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
     fail(`缺少 vhost：${confPath}`);
   } else {
     const conf = fs.readFileSync(path.join(ROOT, confPath), "utf8");
+    // 先剥注释再判：注释里会出现 "gzip_types" / "types { }" 这类字眼，
+    // 用原文判会让「只留注释、删掉指令」的改法蒙混过关。
+    const confCode = conf.replace(/#[^\n]*/g, "");
+
     const rules = [
       [/server_name\s+ui\.xiaozhai\.dev\s*;/, "server_name ui.xiaozhai.dev"],
       [/listen\s+127\.0\.0\.1:8088\s*;/, "只监听回环 127.0.0.1:8088"],
@@ -161,14 +168,31 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
       [/location\s+=\s+\/showcase\/manifest\.webmanifest\s*\{[^}]*default_type\s+application\/manifest\+json/, "manifest 显式声明 application/manifest+json"],
       [/try_files\s+\$uri\s+\$uri\/\s+=404\s*;/, "静态站不做 SPA 兜底（=404）"],
     ];
-    const broken = rules.filter(([re]) => !re.test(conf)).map(([, label]) => label);
+    const broken = rules.filter(([re]) => !re.test(confCode)).map(([, label]) => label);
     if (broken.length) fail(`${confPath} 关键约定被改动：${broken.join("; ")}`);
     else pass(`${confPath} 关键约定完整（${rules.length} 条）`);
 
+    // 性能口径（2026-12 起）：压缩 + 版本化长缓存。这两件事「配了没生效」全是静默的，
+    // 唯一能拦住的方式是把指令本身钉在这里。
+    // 比对前把连续空白折叠成单空格：vhost 里指令是对齐写的（gzip␣␣␣␣␣␣on;），
+    // 直接 includes("gzip on;") 会误判成「缺失」。
+    const confFlat = confCode.replace(/\s+/g, " ");
+    const perf = [
+      ["gzip on;", "gzip on（静态压缩）"],
+      ["gzip_vary on;", "gzip_vary on（压缩响应必须带 Vary: Accept-Encoding）"],
+      ["gzip_types", "gzip_types（nginx 默认只压 text/html，css/js 要显式列）"],
+      ["gzip_proxied", "gzip_proxied（本服务前面还有香港 nginx 在 proxy_pass）"],
+      ["charset utf-8;", "charset utf-8（Content-Type 补 charset）"],
+      ["map $args $xui_asset_cache", "map $args 按 ?v= 分流缓存头"],
+      ["add_header Cache-Control $xui_asset_cache always;", "css/js 用版本号决定缓存头"],
+      ["location ~* \\.(?:css|js)$", "css/js 专用 location"],
+    ];
+    const missingPerf = perf.filter(([txt]) => !confFlat.includes(txt)).map(([, label]) => label);
+    if (missingPerf.length) fail(`${confPath} 性能口径缺失：${missingPerf.join("; ")}`);
+    else pass(`${confPath} 性能口径完整（gzip + 版本化长缓存，${perf.length} 条）`);
+
     // 反向门禁：server 里出现 types { } 会整块替换 http 层的 MIME 表，
     // css/js/json 会一起被打成 application/octet-stream —— 这个改法必须拦住。
-    // 先剥掉注释再判，别被「不要写 types { }」这类说明文字误伤。
-    const confCode = conf.replace(/#[^\n]*/g, "");
     if (/\btypes\s*\{/.test(confCode)) fail(`${confPath} 出现了 types { }：会替换 http 层 MIME 表，所有静态资源类型都会错`);
     else pass(`${confPath} 没有 types { } 覆盖全局 MIME`);
   }
@@ -268,6 +292,59 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
 
   if (problems.length) fail(`自动刷新链路不完整：${problems.join("; ")}`);
   else pass("自动刷新链路完整（页面占位 → deploy.sh 注入 → 页面轮询 /.build-info）");
+}
+
+/* 9. 性能口径链路：首绘不瀑布 / 压缩 / 版本化长缓存 / Service Worker ---------- */
+{
+  const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+  const html = read("showcase/index.html");
+  const deploy = read("tools/deploy/deploy.sh");
+  const serve = read("scripts/serve.mjs");
+  const build = read("js/build.js");
+  const sw = read("showcase/sw.js");
+  const problems = [];
+
+  /* 9a. 首绘不能被 @import 拖成两轮串行 RTT */
+  if (/<link[^>]+href="\.\.\/css\/xui\.css"/.test(html)) {
+    problems.push("showcase/index.html 还在引 css/xui.css：@import 会让首绘多等一整轮 RTT（应直链 6 个 css/*.css）");
+  }
+  const layers = ["tokens", "reset", "motion", "layout", "components", "responsive"].map((n) => `../css/${n}.css`);
+  const positions = layers.map((p) => html.indexOf(`href="${p}"`));
+  if (positions.some((i) => i < 0)) {
+    problems.push("showcase/index.html 没有直链全部 6 个 css/*.css（缺哪个看 css/xui.css 的 @import 顺序）");
+  } else if (!positions.every((v, i) => i === 0 || v > positions[i - 1])) {
+    problems.push("showcase/index.html 的 css 直链顺序被改了：层叠顺序必须与 css/xui.css 的 @import 一致");
+  }
+
+  /* 9b. 脚本 defer：不改变顺序，但不再阻塞可交互（合计 156 KB） */
+  const scriptTags = [...html.matchAll(/<script[^>]+\bsrc="[^"]+"[^>]*>/g)].map((m) => m[0]);
+  const noDefer = scriptTags.filter((t) => !/\bdefer\b/.test(t));
+  if (noDefer.length) problems.push(`这些脚本没有 defer（会阻塞可交互）：${noDefer.join(", ")}`);
+
+  /* 9c. 主题引导必须内联在 <head>，且赶在首帧之前（否则浅色用户会闪深色） */
+  const headEnd = html.indexOf("</head>");
+  const bootAt = html.indexOf("xui.prefs.v1");
+  if (bootAt < 0) problems.push("showcase/index.html 缺少 head 内联主题引导（浅色/自定义皮肤用户会看到一帧深色）");
+  else if (headEnd < 0 || bootAt > headEnd) problems.push("主题引导不在 <head> 内，赶不上首帧");
+
+  /* 9d. Service Worker：注册 → 占位 → 发布注入，三段缺一段缓存名就会跨版本残留 */
+  if (!/navigator\.serviceWorker\.register\("\.\/sw\.js"/.test(html)) problems.push("showcase/index.html 没有注册 ./sw.js");
+  if (!/__XUI_BUILD_ID__/.test(sw)) problems.push("showcase/sw.js 缺少 __XUI_BUILD_ID__ 占位符");
+  if (!/BUILD_INFO_PATH|caches\.match/.test(sw)) problems.push("showcase/sw.js 结构不对（缺缓存读取逻辑）");
+  if (!/\.build-info/.test(sw)) problems.push("showcase/sw.js 没有显式放行 /.build-info：缓存住它等于自动刷新永久失效");
+  if (!/__XUI_BUILD_ID__/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有给 sw.js 注入构建号");
+  if (!/__XUI_BUILD_ID__/.test(serve)) problems.push("scripts/serve.mjs 没有注入 sw.js 构建号（本地测不出线上行为）");
+
+  /* 9e. 版本化长缓存：发布注入 + 本地同口径，否则线上"带 v="永远命中不到 */
+  if (!/\?v=\$\{BUILD_ID\}/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有给页面 css/js 引用注入 ?v=<build-id>");
+  if (!/immutable/.test(serve)) problems.push("scripts/serve.mjs 没有对带 ?v= 的资源发 immutable（本地与线上口径不一致）");
+  if (!/\bgzipSync\b|\bgzip\b/.test(serve)) problems.push("scripts/serve.mjs 没有 gzip（本地与线上口径不一致）");
+
+  /* 9f. 轮询超时：没有它，坏路径上 fetch 挂死 = 自动刷新静默停摆 */
+  if (!/AbortController/.test(build)) problems.push("js/build.js 的轮询没有超时保护（AbortController）");
+
+  if (problems.length) fail(`性能口径链路不完整：${problems.join("; ")}`);
+  else pass("性能口径链路完整（直链 css → defer → 主题引导 → 压缩 → ?v= 长缓存 → SW 构建号）");
 }
 
 console.log(`\nSummary: ${checks - errors}/${checks} checks passed.`);

@@ -20,6 +20,8 @@
  *   - 端点不可用（本地服务是旧版本、nginx 还没配上、网关 502）时退避：
  *     连续失败 3 次把间隔抬到 30s，恢复成功后立刻回到正常节奏 ——
  *     本地 3s 的轮询在端点缺失时只会把 devtools 刷成 404 雨。
+ *   - 单次请求 8s 超时（AbortController）：fetch 在坏路径上会挂很久，而轮询是
+ *     「等本次结束才排下一次」，没有超时就会静默停摆。
  * ========================================================================== */
 (function (root) {
   "use strict";
@@ -35,6 +37,7 @@
   var RELOAD_COOLDOWN = 60000;
   var FAILURE_BACKOFF_AFTER = 3;
   var FAILURE_INTERVAL = 30000;
+  var FETCH_TIMEOUT = 8000;
 
   /* ---------- 页面自带的构建号 ---------- */
   function readEmbedded() {
@@ -75,10 +78,24 @@
   function fetchInfo() {
     if (typeof fetch !== "function") return Promise.reject(new Error("no fetch"));
     var url = INFO_URL + (INFO_URL.indexOf("?") < 0 ? "?" : "&") + "cb=" + Date.now();
-    return fetch(url, { cache: "no-store", credentials: "same-origin" }).then(function (res) {
+
+    /* 超时是刚需：tick() 是「等本次 check 结束才排下一次」，fetch 在坏路径上
+       可以挂几十秒到几分钟，不设上限就等于轮询停摆、自动刷新静默失效。 */
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var opts = { cache: "no-store", credentials: "same-origin" };
+    if (controller) opts.signal = controller.signal;
+    var timer = controller
+      ? setTimeout(function () { controller.abort(); }, FETCH_TIMEOUT)
+      : null;
+    function done(value) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      return value;
+    }
+
+    return fetch(url, opts).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
-    });
+    }).then(done, function (err) { done(null); throw err; });
   }
 
   /* ---------- 刷新节流 ---------- */

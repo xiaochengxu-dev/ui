@@ -33,8 +33,47 @@
   <meta name="twitter:description" content="零依赖、零构建的高密度桌面与 Web 设计系统：明暗双主题、6 套皮肤、3 档密度、3 档动效、i18n。">
   <meta name="twitter:image" content="https://ui.xiaozhai.dev/showcase/og.png">
 
-  <link rel="stylesheet" href="../css/xui.css">
+  <!-- 样式：直接引 7 个文件，不再经过 css/xui.css 的 @import 链。
+       @import 要多等一整轮 RTT（浏览器拿到 xui.css 才知道还有 6 个），实测占首绘 100ms+。
+       层叠顺序与 xui.css 里的 @import 完全一致；css/xui.css 仍然保留给外部项目当一站式入口。
+       发布时这些引用会被追加 ?v=<build-id>，配合 nginx 的 immutable 长缓存。 -->
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/reset.css">
+  <link rel="stylesheet" href="../css/motion.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/responsive.css">
   <link rel="stylesheet" href="./showcase.css">
+
+  <!-- 主题引导：抢在首帧之前把 <html> 的四个属性写好。
+       tokens.css 的 :root 默认是深色，而 XUI.init() 要等 body 末尾 7 个脚本跑完才应用
+       localStorage 里的偏好 —— 浅色/自定义皮肤的用户会先看到一帧深色再"啪"地跳。
+       这里只读不写，与 js/theme.js 的 applyDOM() 口径保持一致（默认值=删属性），
+       随后 theme.js 的 init() 会再覆盖一次，无副作用。
+       例外：skin=custom 需要 deriveAccentPalette() 现算色阶，内联拿不到，会留一帧默认色。 -->
+  <script>
+    (function () {
+      try {
+        var h = document.documentElement, q = new URLSearchParams(location.search);
+        var p = {};
+        try { p = JSON.parse(localStorage.getItem("xui.prefs.v1") || "{}") || {}; } catch (e) { p = {}; }
+        var mode = q.get("theme") || p.mode || "dark";
+        var light = mode === "light" ||
+          (mode === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+        h.setAttribute("data-theme", light ? "light" : "dark");
+        var skin = q.get("skin") || p.skin;
+        if (!skin && q.get("accent")) skin = "custom";
+        if (skin && skin !== "amber") h.setAttribute("data-skin", skin);
+        var density = q.get("density") || p.density;
+        if (density && density !== "default") h.setAttribute("data-density", density);
+        var motion = q.get("motion") || p.motion;
+        if (motion && motion !== "full") h.setAttribute("data-motion", motion);
+        var lang = q.get("lang");
+        if (lang) h.setAttribute("lang", lang);
+        if (q.get("window") === "bare") h.setAttribute("data-window", "bare");
+      } catch (e) { /* localStorage 被禁也照常渲染 */ }
+    })();
+  </script>
 </head>
 <body>
   <div class="xui-shell">
@@ -650,13 +689,37 @@
     </div>
   </div>
 
-  <!-- Zero-build classic script loading (works over HTTP and file://) -->
-  <script src="../js/theme.js"></script>
-  <script src="../js/i18n.js"></script>
-  <script src="../js/icons.js"></script>
-  <script src="../js/components.js"></script>
-  <script src="../js/xui.js"></script>
-  <script src="../js/build.js"></script>
-  <script src="./showcase.js"></script>
+  <!-- Zero-build classic script loading (works over HTTP and file://)
+       defer：不改变执行顺序，但把「解析阻塞」换成「解析完按序执行」，
+       首屏骨架可以更早响应输入（这 7 个脚本合计 156 KB）。
+       ?v= 由 tools/deploy/deploy.sh 注入，配合 nginx 的 immutable 长缓存。 -->
+  <script src="../js/theme.js" defer></script>
+  <script src="../js/i18n.js" defer></script>
+  <script src="../js/icons.js" defer></script>
+  <script src="../js/components.js" defer></script>
+  <script src="../js/xui.js" defer></script>
+  <script src="../js/build.js" defer></script>
+  <script src="./showcase.js" defer></script>
+
+  <!-- PWA / 离线：Service Worker 只负责「二次访问不从网络取资源 + 断网兜底」。
+       缓存名 = 构建号（发布脚本注入），导航始终 network-first —— 所以它不会抢在
+       js/build.js 的自动刷新前面，把旧 HTML 塞回给用户。 -->
+  <script>
+    (function () {
+      if (!("serviceWorker" in navigator)) return;
+      if (!/^https?:$/.test(location.protocol)) return; /* file:// 打开时静默跳过 */
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        /* 首次安装（原本没有 controller）不刷新；换上新 SW 才刷新一次拿新构建号 */
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function () {
+        /* 不支持 / 被禁用 / 非安全上下文 → 退化成纯 HTTP 缓存行为，页面照常 */
+      });
+    })();
+  </script>
 </body>
 </html>
