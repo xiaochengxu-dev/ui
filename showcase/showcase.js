@@ -40,6 +40,7 @@
     "sc.btn.ghost": "幽灵",
     "sc.btn.danger": "危险",
     "sc.btn.loading": "点击模拟加载",
+    "sc.btn.loadingText": "加载中…",
     "sc.btn.disabled": "禁用",
     "sc.form.search": "全局搜索",
     "sc.form.searchPh": "搜索组件、文件或命令…",
@@ -93,6 +94,7 @@
     "sc.btn.ghost": "Ghost",
     "sc.btn.danger": "Danger",
     "sc.btn.loading": "Simulate Loading",
+    "sc.btn.loadingText": "Loading...",
     "sc.btn.disabled": "Disabled",
     "sc.form.search": "Global Search",
     "sc.form.searchPh": "Search components, files or commands...",
@@ -336,9 +338,13 @@
     if (loadingBtn.getAttribute("data-state") === "loading") return;
     var orig = loadingBtn.textContent;
     loadingBtn.setAttribute("data-state", "loading");
-    loadingBtn.innerHTML = '<span class="xui-spinner"></span><span>Loading...</span>';
+    loadingBtn.setAttribute("aria-busy", "true");
+    loadingBtn.innerHTML =
+      '<span class="xui-spinner" aria-hidden="true"></span>' +
+      "<span>" + i18n.t("sc.btn.loadingText") + "</span>";
     setTimeout(function () {
       loadingBtn.removeAttribute("data-state");
+      loadingBtn.removeAttribute("aria-busy");
       loadingBtn.textContent = orig;
     }, 1400);
   });

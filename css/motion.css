@@ -121,3 +121,23 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Essential Motion: 加载指示器必须继续转 ----------
+ * 上面两条兜底把所有动画压成 duration 0.01ms / 跑 1 次，圆环会永远停在某一帧，
+ * 看起来就是一个静止的「C」，用户读不出「进行中」——这比没有动效更糟。
+ * WCAG 2.3.3 针对的是非必要动效；spinner / 不确定进度条属于状态反馈，保留但放慢。
+ * 选择器权重 (0,3,0) 高于上面的 (0,2,0)，同层 !important 下生效。
+ */
+:root[data-motion="reduced"] .xui-spinner,
+:root[data-motion="reduced"] .xui-progress.is-indeterminate .xui-progress-fill {
+  animation-duration: 1600ms !important;
+  animation-iteration-count: infinite !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .xui-spinner,
+  :root:not([data-motion="full"]) .xui-progress.is-indeterminate .xui-progress-fill {
+    animation-duration: 1600ms !important;
+    animation-iteration-count: infinite !important;
+  }
+}

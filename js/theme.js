@@ -161,7 +161,10 @@
     skin: "amber",         // amber | jade | azure | violet | crimson | slate | custom
     customAccent: "#FF7A45",
     density: "default",    // compact | default | comfortable
-    motion: "full"         // full | subtle | reduced
+    motion: "full",        // full | subtle | reduced
+    // 用户是否显式选过动效档位。没选过时 data-motion 不落到 DOM 上，
+    // 让系统 prefers-reduced-motion 兜底；显式选了 full 就必须盖过系统设置。
+    motionExplicit: false
   };
 
   var listeners = [];
@@ -186,7 +189,10 @@
         if (saved.skin) state.skin = saved.skin;
         if (normalizeHex(saved.customAccent)) state.customAccent = normalizeHex(saved.customAccent);
         if (VALID_DENSITIES.indexOf(saved.density) >= 0) state.density = saved.density;
-        if (VALID_MOTIONS.indexOf(saved.motion) >= 0) state.motion = saved.motion;
+        if (VALID_MOTIONS.indexOf(saved.motion) >= 0) {
+          state.motion = saved.motion;
+          state.motionExplicit = true;
+        }
       }
     } catch (e) { /* storage disabled */ }
 
@@ -207,7 +213,10 @@
         state.skin = "custom";
       }
       if (VALID_DENSITIES.indexOf(qDensity) >= 0) state.density = qDensity;
-      if (VALID_MOTIONS.indexOf(qMotion) >= 0) state.motion = qMotion;
+      if (VALID_MOTIONS.indexOf(qMotion) >= 0) {
+        state.motion = qMotion;
+        state.motionExplicit = true;
+      }
       if (qWin === "bare") document.documentElement.setAttribute("data-window", "bare");
     } catch (e) { /* ignore */ }
   }
@@ -275,7 +284,9 @@
     if (state.density === "default") el.removeAttribute("data-density");
     else el.setAttribute("data-density", state.density);
 
-    if (state.motion === "full") el.removeAttribute("data-motion");
+    // full 只是默认值，不等于用户的选择：默认不写属性，交回系统 prefers-reduced-motion；
+    // 用户（或 ?motion=full 深链）显式选了 full 才写属性，motion.css 才让动效真正跑起来。
+    if (state.motion === "full" && !state.motionExplicit) el.removeAttribute("data-motion");
     else el.setAttribute("data-motion", state.motion);
 
     syncCustomAccentStyle();
@@ -366,6 +377,7 @@
     if (VALID_MOTIONS.indexOf(motion) < 0) return;
     var o = opts || {};
     state.motion = motion;
+    state.motionExplicit = true;
     applyDOM(false);
     if (o.persist !== false) savePersisted();
     emit(o.broadcast !== false);
