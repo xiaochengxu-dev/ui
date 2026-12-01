@@ -39,6 +39,46 @@
     });
   }
 
+  /* ---------- Shared Motion Helpers ----------
+   * Overlays stay mounted while their leave transition plays, so exits are
+   * interruptible and never snap. Timings are read from computed style, which
+   * means data-motion="reduced" (0.01ms) collapses to a near-instant teardown.
+   */
+  function maxTime(list) {
+    if (!list) return 0;
+    return String(list).split(",").reduce(function (max, part) {
+      var v = parseFloat(part);
+      if (isNaN(v)) return max;
+      return Math.max(max, /ms\s*$/.test(part.trim()) ? v : v * 1000);
+    }, 0);
+  }
+
+  /* Run `done` once the node's leave transition settles (transitionend or a timed fallback). */
+  function afterTransition(node, done) {
+    var cs = window.getComputedStyle(node);
+    var total = Math.max(maxTime(cs.transitionDuration), maxTime(cs.transitionDelay));
+    var settled = false;
+    var timer = null;
+    function finish() {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      node.removeEventListener("transitionend", onEnd);
+      done();
+    }
+    function onEnd(ev) { if (ev.target === node) finish(); }
+    node.addEventListener("transitionend", onEnd);
+    timer = setTimeout(finish, total + 48);
+    return {
+      cancel: function () {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        node.removeEventListener("transitionend", onEnd);
+      }
+    };
+  }
+
   /* ========================================================================
    * 1. Toast
    * ======================================================================== */
@@ -60,15 +100,23 @@
     node.setAttribute("role", "status");
     node.appendChild(el("span", "xui-toast-msg", message));
 
+    var duration = o.duration || 3200;
     var closed = false;
+    var timer = null;
+
     function dismiss() {
       if (closed) return;
       closed = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       node.classList.add("is-leaving");
       setTimeout(function () {
         if (node.parentNode) node.parentNode.removeChild(node);
-      }, 150);
+      }, maxTime(window.getComputedStyle(node).animationDuration) + 48);
+    }
+
+    function arm(delay) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(dismiss, delay);
     }
 
     if (o.actionLabel && typeof o.onAction === "function") {
@@ -81,7 +129,15 @@
       node.appendChild(btn);
     }
 
-    var timer = setTimeout(dismiss, o.duration || 3200);
+    /* Pause the countdown while the pointer rests on the toast so it can be read. */
+    node.addEventListener("mouseenter", function () {
+      if (timer) { clearTimeout(timer); timer = null; }
+    });
+    node.addEventListener("mouseleave", function () {
+      if (!closed && !timer) arm(duration);
+    });
+
+    arm(duration);
     stack.appendChild(node);
     return { dismiss: dismiss };
   }
@@ -90,13 +146,31 @@
    * 2. Dialog & Confirm (with focus trap & focus restore)
    * ======================================================================== */
   var activeDialog = null;
+  var dialogExit = null;
 
-  function closeDialog() {
+  function closeDialog(immediate) {
     if (!activeDialog) return;
     var state = activeDialog;
     activeDialog = null;
     document.removeEventListener("keydown", state.onKeydown);
-    if (state.backdrop.parentNode) state.backdrop.parentNode.removeChild(state.backdrop);
+
+    var backdrop = state.backdrop;
+    backdrop.classList.remove("is-open");
+
+    function teardown() {
+      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      if (dialogExit && dialogExit.node === backdrop) dialogExit = null;
+    }
+
+    // A pending leave is superseded: cancel it so we never remove a live backdrop.
+    if (dialogExit) { dialogExit.cancel(); dialogExit = null; }
+    if (immediate === true) {
+      teardown();
+    } else {
+      var handle = afterTransition(backdrop, teardown);
+      dialogExit = { node: backdrop, cancel: handle.cancel };
+    }
+
     if (state.lastFocused && typeof state.lastFocused.focus === "function") {
       try { state.lastFocused.focus(); } catch (e) { /* ignore */ }
     }
@@ -104,11 +178,11 @@
   }
 
   function dialog(opts) {
-    closeDialog();
+    closeDialog(true);
     var o = opts || {};
     var lastFocused = document.activeElement;
 
-    var backdrop = el("div", "xui-dialog-backdrop is-open");
+    var backdrop = el("div", "xui-dialog-backdrop");
     var box = el("div", "xui-dialog" + (o.size === "lg" ? " is-lg" : ""));
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
@@ -176,6 +250,10 @@
     document.addEventListener("keydown", onKeydown);
     activeDialog = { backdrop: backdrop, lastFocused: lastFocused, onKeydown: onKeydown, onClose: o.onClose };
 
+    // Commit the pre-open style before flipping .is-open so the enter transition plays.
+    void backdrop.offsetWidth;
+    backdrop.classList.add("is-open");
+
     var focusList = getFocusables(box);
     if (focusList.length) focusList[0].focus();
     else { box.setAttribute("tabindex", "-1"); box.focus(); }
@@ -208,23 +286,39 @@
    * 3. Drawer
    * ======================================================================== */
   var activeDrawer = null;
+  var drawerExit = null;
 
-  function closeDrawer() {
+  function closeDrawer(immediate) {
     if (!activeDrawer) return;
     var state = activeDrawer;
     activeDrawer = null;
     document.removeEventListener("keydown", state.onKeydown);
-    state.backdrop.classList.remove("is-open");
-    state.panel.classList.remove("is-open");
-    setTimeout(function () {
-      if (state.backdrop.parentNode) state.backdrop.parentNode.removeChild(state.backdrop);
-      if (state.panel.parentNode) state.panel.parentNode.removeChild(state.panel);
-    }, 220);
+
+    var backdrop = state.backdrop;
+    var panel = state.panel;
+    backdrop.classList.remove("is-open");
+    panel.classList.remove("is-open");
+
+    function teardown() {
+      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      if (panel.parentNode) panel.parentNode.removeChild(panel);
+      if (drawerExit && drawerExit.panel === panel) drawerExit = null;
+    }
+
+    if (drawerExit) { drawerExit.cancel(); drawerExit = null; }
+    if (immediate === true) {
+      teardown();
+    } else {
+      // The panel carries the slide transition, so it decides when teardown is safe.
+      var handle = afterTransition(panel, teardown);
+      drawerExit = { panel: panel, cancel: handle.cancel };
+    }
+
     if (typeof state.onClose === "function") state.onClose();
   }
 
   function drawer(opts) {
-    closeDrawer();
+    closeDrawer(true);
     var o = opts || {};
     var backdrop = el("div", "xui-drawer-backdrop");
     var panel = el("aside", "xui-drawer");
@@ -255,10 +349,10 @@
     document.body.appendChild(panel);
     document.addEventListener("keydown", onKeydown);
 
-    requestAnimationFrame(function () {
-      backdrop.classList.add("is-open");
-      panel.classList.add("is-open");
-    });
+    // Commit the off-screen state before sliding in so the enter transition plays.
+    void panel.offsetWidth;
+    backdrop.classList.add("is-open");
+    panel.classList.add("is-open");
 
     activeDrawer = { backdrop: backdrop, panel: panel, onKeydown: onKeydown, onClose: o.onClose };
     return { close: closeDrawer, element: panel };
@@ -268,16 +362,29 @@
    * 4. Context / Dropdown Menu
    * ======================================================================== */
   var menuEl = null;
+  var menuExit = null;
   var menuState = { items: [], focusIdx: -1, onClose: null };
 
-  function closeMenu() {
+  function closeMenu(immediate) {
     if (!menuEl) return;
-    menuEl.classList.remove("is-open");
-    menuEl.innerHTML = "";
+    var node = menuEl;
+    node.classList.remove("is-open");
     menuState.items = [];
     menuState.focusIdx = -1;
     document.removeEventListener("mousedown", onMenuOutside, true);
     document.removeEventListener("keydown", onMenuKeydown, true);
+
+    if (menuExit) { menuExit.cancel(); menuExit = null; }
+    if (immediate === true) {
+      node.innerHTML = "";
+    } else {
+      var handle = afterTransition(node, function () {
+        node.innerHTML = "";
+        if (menuExit && menuExit.node === node) menuExit = null;
+      });
+      menuExit = { node: node, cancel: handle.cancel };
+    }
+
     if (typeof menuState.onClose === "function") {
       var cb = menuState.onClose;
       menuState.onClose = null;
@@ -304,7 +411,7 @@
   }
 
   function menu(items, x, y, onClose) {
-    closeMenu();
+    closeMenu(true);
     if (!menuEl) {
       menuEl = el("div", "xui-menu");
       menuEl.setAttribute("role", "menu");
@@ -353,12 +460,18 @@
       if (!item.disabled) menuState.items.push(btn);
     });
 
-    menuEl.classList.add("is-open");
-    var rect = menuEl.getBoundingClientRect();
-    var leftPos = Math.min(x, window.innerWidth - rect.width - 10);
-    var topPos = Math.min(y, window.innerHeight - rect.height - 10);
+    // Measure with offset* (transform-free) and clamp to the viewport, then anchor
+    // transform-origin to the edge the menu grew from so it expands out of its trigger.
+    var w = menuEl.offsetWidth;
+    var h = menuEl.offsetHeight;
+    var leftPos = Math.min(x, window.innerWidth - w - 10);
+    var topPos = Math.min(y, window.innerHeight - h - 10);
+    menuEl.style.transformOrigin = (y + h + 10 > window.innerHeight ? "bottom left" : "top left");
     menuEl.style.left = Math.max(8, leftPos) + "px";
     menuEl.style.top = Math.max(8, topPos) + "px";
+
+    // offsetWidth above forced a style flush, so the pre-open state is committed.
+    menuEl.classList.add("is-open");
 
     setTimeout(function () {
       document.addEventListener("mousedown", onMenuOutside, true);
@@ -372,26 +485,41 @@
    * 5. Command Palette (Ctrl+K / Cmd+K)
    * ======================================================================== */
   var activeCmdk = null;
+  var cmdkExit = null;
 
-  function closeCommandPalette() {
+  function closeCommandPalette(immediate) {
     if (!activeCmdk) return;
     var s = activeCmdk;
     activeCmdk = null;
-    if (s.backdrop.parentNode) s.backdrop.parentNode.removeChild(s.backdrop);
-    if (s.lastFocused && typeof s.lastFocused.focus === "function") {
-      try { s.lastFocused.focus(); } catch (e) { /* ignore */ }
+    var backdrop = s.backdrop;
+    backdrop.classList.remove("is-open");
+
+    function teardown() {
+      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      if (cmdkExit && cmdkExit.node === backdrop) cmdkExit = null;
+      if (s.lastFocused && typeof s.lastFocused.focus === "function") {
+        try { s.lastFocused.focus(); } catch (e) { /* ignore */ }
+      }
+    }
+
+    if (cmdkExit) { cmdkExit.cancel(); cmdkExit = null; }
+    if (immediate === true) {
+      teardown();
+    } else {
+      var handle = afterTransition(backdrop, teardown);
+      cmdkExit = { node: backdrop, cancel: handle.cancel };
     }
   }
 
   function commandPalette(opts) {
-    closeCommandPalette();
+    closeCommandPalette(true);
     var o = opts || {};
     var commands = Array.isArray(o.commands) ? o.commands : [];
     var lastFocused = document.activeElement;
     var selectedIdx = 0;
     var filtered = commands.slice();
 
-    var backdrop = el("div", "xui-cmdk-backdrop is-open");
+    var backdrop = el("div", "xui-cmdk-backdrop");
     var box = el("div", "xui-cmdk");
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
@@ -493,13 +621,17 @@
     document.body.appendChild(backdrop);
     activeCmdk = { backdrop: backdrop, lastFocused: lastFocused };
     renderList();
+
+    // Commit the pre-open style before flipping .is-open so the enter transition plays.
+    void backdrop.offsetWidth;
+    backdrop.classList.add("is-open");
     input.focus();
 
     return { close: closeCommandPalette };
   }
 
   /* ========================================================================
-   * 6. Declarative Tabs, Trees, Resizable SplitPanes
+   * 6. Declarative Tabs & Trees
    * ======================================================================== */
   function initTabs(scope) {
     (scope || document).querySelectorAll("[data-xui-tabs]").forEach(function (group) {
@@ -527,6 +659,16 @@
     (scope || document).querySelectorAll(".xui-tree").forEach(function (tree) {
       if (tree._xuiBound) return;
       tree._xuiBound = true;
+
+      /* Give each children box a single clipped inner track so the CSS can animate
+       * grid-template-rows 0fr -> 1fr instead of snapping display:none. */
+      tree.querySelectorAll(".xui-tree-children").forEach(function (box) {
+        if (box.querySelector(":scope > .xui-tree-children-inner")) return;
+        var inner = el("div", "xui-tree-children-inner");
+        while (box.firstChild) inner.appendChild(box.firstChild);
+        box.appendChild(inner);
+      });
+
       tree.addEventListener("click", function (ev) {
         var row = ev.target.closest(".xui-tree-row");
         if (!row) return;
@@ -543,6 +685,181 @@
     });
   }
 
+  /* ========================================================================
+   * 7. Sliding Indicators (Segmented Control pill / Tabs underline)
+   *    FLIP-style: one absolutely positioned node per host, moved with
+   *    transform + width only. Self-heals when consumers rebuild innerHTML.
+   * ======================================================================== */
+  function initIndicators(scope) {
+    (scope || document).querySelectorAll(".xui-seg, .xui-tabs-list").forEach(function (host) {
+      if (host._xuiIndBound) return;
+      host._xuiIndBound = true;
+
+      var isSeg = host.classList.contains("xui-seg");
+      var activeSel = isSeg ? ".xui-seg-item.is-active" : ".xui-tab.is-active";
+      var indicator = el("span", isSeg ? "xui-seg-indicator" : "xui-tab-indicator");
+      indicator.setAttribute("aria-hidden", "true");
+      host.insertBefore(indicator, host.firstChild);
+      host.setAttribute("data-xui-indicator", "");
+
+      function place(immediate) {
+        if (!indicator.isConnected) host.insertBefore(indicator, host.firstChild);
+        var active = host.querySelector(activeSel);
+        var ar = active ? active.getBoundingClientRect() : null;
+        if (!ar || !ar.width) {
+          indicator.style.opacity = "0";
+          return;
+        }
+        var hr = host.getBoundingClientRect();
+        var scrollX = host.scrollLeft || 0;
+        var x, y, w, h;
+
+        if (isSeg) {
+          var segCls = "xui-seg-indicator" + (active.classList.contains("is-accent") ? " is-accent" : "");
+          if (indicator.className !== segCls) indicator.className = segCls;
+          x = ar.left - hr.left - host.clientLeft + scrollX;
+          y = ar.top - hr.top - host.clientTop;
+          w = ar.width;
+          h = ar.height;
+        } else {
+          var editor = host.classList.contains("is-editor");
+          var tabCls = "xui-tab-indicator" + (editor ? " is-editor" : "");
+          if (indicator.className !== tabCls) indicator.className = tabCls;
+          // Mirrors the CSS ::after geometry: 8px inset at the bottom, full width for editor tabs.
+          var pad = editor ? 0 : 8;
+          x = ar.left - hr.left - host.clientLeft + scrollX + pad;
+          w = Math.max(0, ar.width - pad * 2);
+          h = 2;
+          y = editor ? (ar.top - hr.top) : (ar.top - hr.top + ar.height - 2);
+        }
+
+        if (immediate) indicator.style.transition = "none";
+        indicator.style.opacity = "1";
+        indicator.style.width = w + "px";
+        indicator.style.height = h + "px";
+        indicator.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
+        if (immediate) {
+          void indicator.offsetWidth;
+          indicator.style.transition = "";
+        }
+      }
+
+      function resync() { place(false); }
+
+      place(true);
+
+      if (typeof MutationObserver !== "undefined") {
+        var mo = new MutationObserver(resync);
+        mo.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      }
+      if (typeof ResizeObserver !== "undefined") {
+        var ro = new ResizeObserver(function () { place(true); });
+        ro.observe(host);
+      }
+    });
+  }
+
+  /* ========================================================================
+   * 8. Tooltips (single floating node: viewport clamped, edge flipped,
+   *    origin-anchored, with a fast-follow grace period between triggers)
+   * ======================================================================== */
+  var tooltipEl = null;
+  var tooltipTimer = null;
+  var tooltipTarget = null;
+  var tooltipHiddenAt = 0;
+
+  function tooltipNode() {
+    if (!tooltipEl) {
+      tooltipEl = el("div", "xui-tooltip");
+      tooltipEl.setAttribute("role", "tooltip");
+      document.body.appendChild(tooltipEl);
+    }
+    return tooltipEl;
+  }
+
+  function placeTooltip(target) {
+    var node = tooltipNode();
+    var tr = target.getBoundingClientRect();
+    var w = node.offsetWidth;
+    var h = node.offsetHeight;
+    var gap = 6;
+    var place = target.getAttribute("data-tooltip-pos");
+    if (place !== "top" && place !== "bottom" && place !== "left" && place !== "right") {
+      place = tr.top - gap - h >= 4 ? "top" : "bottom";
+    }
+
+    var x, y;
+    if (place === "top") { x = tr.left + tr.width / 2 - w / 2; y = tr.top - gap - h; }
+    else if (place === "bottom") { x = tr.left + tr.width / 2 - w / 2; y = tr.bottom + gap; }
+    else if (place === "left") { x = tr.left - gap - w; y = tr.top + tr.height / 2 - h / 2; }
+    else { x = tr.right + gap; y = tr.top + tr.height / 2 - h / 2; }
+
+    var origin = "50% 100%";
+    if (place === "bottom") origin = "50% 0";
+    else if (place === "left") origin = "100% 50%";
+    else if (place === "right") origin = "0 50%";
+
+    node.setAttribute("data-pos", place);
+    node.style.transformOrigin = origin;
+    node.style.left = Math.round(Math.max(6, Math.min(x, window.innerWidth - w - 6))) + "px";
+    node.style.top = Math.round(Math.max(6, Math.min(y, window.innerHeight - h - 6))) + "px";
+  }
+
+  function showTooltip(target) {
+    var text = target.getAttribute("data-tooltip");
+    if (!text) return;
+    tooltipTarget = target;
+    var node = tooltipNode();
+    node.textContent = text;
+    placeTooltip(target);
+    node.classList.add("is-open");
+  }
+
+  function hideTooltip() {
+    if (tooltipTimer) { clearTimeout(tooltipTimer); tooltipTimer = null; }
+    if (!tooltipEl) return;
+    tooltipEl.classList.remove("is-open");
+    if (tooltipTarget) tooltipHiddenAt = Date.now();
+    tooltipTarget = null;
+  }
+
+  function initTooltips() {
+    if (document._xuiTipBound) return;
+    document._xuiTipBound = true;
+    document.documentElement.classList.add("xui-tooltip-js");
+
+    document.addEventListener("pointerover", function (ev) {
+      var target = ev.target.closest && ev.target.closest("[data-tooltip]");
+      if (!target || target === tooltipTarget) return;
+      if (tooltipTimer) clearTimeout(tooltipTimer);
+      var attr = target.getAttribute("data-tooltip-delay");
+      // Fast-follow: hopping between neighbouring triggers shows the next one instantly.
+      var delay = attr != null ? parseInt(attr, 10) : (Date.now() - tooltipHiddenAt < 400 ? 0 : 320);
+      tooltipTimer = setTimeout(function () { showTooltip(target); }, isNaN(delay) ? 0 : delay);
+    });
+
+    document.addEventListener("pointerout", function (ev) {
+      var target = ev.target.closest && ev.target.closest("[data-tooltip]");
+      if (!target) return;
+      if (tooltipTimer) { clearTimeout(tooltipTimer); tooltipTimer = null; }
+      if (tooltipTarget === target) hideTooltip();
+    });
+
+    // A press, a scroll or losing the window dismisses the tooltip immediately.
+    document.addEventListener("pointerdown", hideTooltip, true);
+    window.addEventListener("scroll", hideTooltip, true);
+    window.addEventListener("blur", hideTooltip);
+  }
+
+  function initAll(scope) {
+    initTabs(scope);
+    initTrees(scope);
+    initSplits(scope);
+    initIndicators(scope);
+    initTooltips();
+  }
+
+  /* ---------- Resizable Split Panes ---------- */
   function initSplits(scope) {
     (scope || document).querySelectorAll(".xui-split").forEach(function (split) {
       if (split._xuiBound) return;
@@ -586,7 +903,7 @@
   }
 
   /* ========================================================================
-   * 7. Virtual List (Viewport ±10 overscan for 10,000+ rows)
+   * 9. Virtual List (Viewport ±10 overscan for 10,000+ rows)
    * ======================================================================== */
   function createVirtualList(container, opts) {
     var o = opts || {};
@@ -635,6 +952,8 @@
     initTabs(scope);
     initTrees(scope);
     initSplits(scope);
+    initIndicators(scope);
+    initTooltips();
   }
 
   XUI.ui = {
@@ -651,6 +970,8 @@
     initTabs: initTabs,
     initTrees: initTrees,
     initSplits: initSplits,
+    initIndicators: initIndicators,
+    initTooltips: initTooltips,
     createVirtualList: createVirtualList,
     initAll: initAll
   };

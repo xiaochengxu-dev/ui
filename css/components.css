@@ -36,7 +36,7 @@
 
 .xui-btn:not(:disabled):not([data-state="loading"]):active {
   background: var(--bg-elev-4);
-  transform: translateY(1px);
+  transform: translateY(1px) scale(var(--press-scale));
 }
 
 .xui-btn.is-sm {
@@ -140,7 +140,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease), border-color var(--d-fast) var(--ease);
+  transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease), border-color var(--d-fast) var(--ease), transform var(--d-instant) var(--ease);
 }
 
 .xui-icon-btn.is-sm {
@@ -151,6 +151,10 @@
 .xui-icon-btn:not(:disabled):hover {
   background: var(--bg-elev-3);
   color: var(--text-1);
+}
+
+.xui-icon-btn:not(:disabled):active {
+  transform: scale(var(--press-scale));
 }
 
 .xui-icon-btn.is-active {
@@ -170,6 +174,7 @@
 
 /* ---------- 2. Segmented Control (Signature XPlayer Pattern) ---------- */
 .xui-seg {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--s-0-5);
@@ -178,6 +183,33 @@
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   user-select: none;
+}
+
+/* Sliding pill injected by XUI.ui.initIndicators() — animates via transform + width only.
+ * Without JS (no [data-xui-indicator]) the per-item .is-active background below stands in. */
+.xui-seg-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--r-xs);
+  background: var(--bg-elev-3);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  transition:
+    transform var(--d-switch) var(--ease-out),
+    width var(--d-switch) var(--ease-out),
+    height var(--d-switch) var(--ease-out),
+    opacity var(--d-fast) var(--ease);
+}
+
+.xui-seg-indicator.is-accent {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.xui-seg[data-xui-indicator] .xui-seg-item.is-active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .xui-seg-item {
@@ -274,7 +306,10 @@
 .xui-select:focus,
 .xui-textarea:focus {
   border-color: var(--accent);
-  outline: none;
+  /* Keep a real outline alongside the soft glow: R-FOCUS-02 forbids box-shadow-only
+   * rings because they vanish in Windows High Contrast / forced-colors mode. */
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: -1px;
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
@@ -402,6 +437,11 @@
   cursor: pointer;
 }
 
+.xui-slider:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: 3px;
+}
+
 .xui-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -509,6 +549,7 @@
 
 /* ---------- 5. Tabs (Underline & Editor Tab Strip) ---------- */
 .xui-tabs-list {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s-1);
@@ -518,6 +559,29 @@
 }
 
 .xui-tabs-list::-webkit-scrollbar { display: none; }
+
+/* Sliding underline injected by XUI.ui.initIndicators() (transform + width only). */
+.xui-tab-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  pointer-events: none;
+  transition:
+    transform var(--d-switch) var(--ease-out),
+    width var(--d-switch) var(--ease-out),
+    opacity var(--d-fast) var(--ease);
+}
+
+.xui-tab-indicator.is-editor {
+  border-radius: 0;
+}
+
+.xui-tabs-list[data-xui-indicator] .xui-tab.is-active::after {
+  display: none;
+}
 
 .xui-tab {
   position: relative;
@@ -719,11 +783,21 @@
   transform: rotate(90deg);
 }
 
+/* Collapse animates grid-template-rows 0fr -> 1fr (the modern "auto height" technique);
+ * the inner wrapper (injected by XUI.ui.initTrees) supplies the overflow clip. */
 .xui-tree-children {
-  display: none;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--d-base) var(--ease-out);
 }
 
 .xui-tree-children.is-open {
+  grid-template-rows: 1fr;
+}
+
+.xui-tree-children-inner {
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -988,14 +1062,30 @@
   border: 1px solid var(--line);
   box-shadow: var(--shadow-menu);
   z-index: var(--z-menu);
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 2px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform-origin: top left;
+  transform: translateY(calc(-4px * var(--motion-scale))) scale(0.97);
+  /* Leave state carries the faster --d-exit; JS toggles .is-open and waits for it. */
+  transition:
+    opacity var(--d-exit) var(--ease-out),
+    transform var(--d-exit) var(--ease-out),
+    visibility 0s linear var(--d-exit);
 }
 
 .xui-menu.is-open {
-  display: flex;
-  animation: xui-pop-in var(--d-fast) var(--ease-out);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    transform var(--d-base) var(--ease-out),
+    visibility 0s linear 0s;
 }
 
 .xui-menu-item {
@@ -1052,15 +1142,21 @@
   inset: 0;
   background: var(--scrim);
   z-index: var(--z-dialog);
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--s-5);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--d-exit) var(--ease-out), visibility 0s linear var(--d-exit);
 }
 
 .xui-dialog-backdrop.is-open {
-  display: flex;
-  animation: xui-fade-in var(--d-fast) var(--ease-out);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--d-base) var(--ease-out), visibility 0s linear 0s;
 }
 
 .xui-dialog {
@@ -1073,7 +1169,15 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: xui-dialog-in var(--d-base) var(--ease-out);
+  opacity: 0;
+  transform: translateY(calc(8px * var(--motion-scale))) scale(0.98);
+  transition: opacity var(--d-exit) var(--ease-out), transform var(--d-exit) var(--ease-out);
+}
+
+.xui-dialog-backdrop.is-open .xui-dialog {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity var(--d-base) var(--ease-out), transform var(--d-base) var(--ease-out);
 }
 
 .xui-dialog.is-lg { max-width: var(--dialog-w-lg); }
@@ -1119,12 +1223,13 @@
   z-index: var(--z-drawer);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--d-base) var(--ease);
+  transition: opacity var(--d-exit) var(--ease);
 }
 
 .xui-drawer-backdrop.is-open {
   opacity: 1;
   pointer-events: auto;
+  transition: opacity var(--d-base) var(--ease);
 }
 
 .xui-drawer {
@@ -1140,7 +1245,7 @@
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform var(--d-base) var(--ease-out);
+  transition: transform var(--d-exit) var(--ease-drawer);
 }
 
 .xui-drawer[data-side="left"] {
@@ -1153,6 +1258,7 @@
 
 .xui-drawer.is-open {
   transform: translateX(0);
+  transition: transform var(--d-base) var(--ease-drawer);
 }
 
 .xui-drawer-head {
@@ -1178,15 +1284,21 @@
   inset: 0;
   background: var(--scrim);
   z-index: var(--z-cmdk);
-  display: none;
+  display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 12vh var(--s-4) var(--s-5);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--d-exit) var(--ease-out), visibility 0s linear var(--d-exit);
 }
 
 .xui-cmdk-backdrop.is-open {
-  display: flex;
-  animation: xui-fade-in var(--d-fast) var(--ease-out);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--d-base) var(--ease-out), visibility 0s linear 0s;
 }
 
 .xui-cmdk {
@@ -1199,7 +1311,15 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: xui-dialog-in var(--d-fast) var(--ease-out);
+  opacity: 0;
+  transform: translateY(calc(8px * var(--motion-scale))) scale(0.98);
+  transition: opacity var(--d-exit) var(--ease-out), transform var(--d-exit) var(--ease-out);
+}
+
+.xui-cmdk-backdrop.is-open .xui-cmdk {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity var(--d-base) var(--ease-out), transform var(--d-base) var(--ease-out);
 }
 
 .xui-cmdk-input-row {
@@ -1290,7 +1410,7 @@
   animation: xui-toast-in var(--d-base) var(--ease-out);
 }
 
-.xui-toast.is-leaving { animation: xui-toast-out var(--d-fast) var(--ease-in) forwards; }
+.xui-toast.is-leaving { animation: xui-toast-out var(--d-exit) var(--ease-out) forwards; }
 .xui-toast.is-success { border-left-color: var(--success); }
 .xui-toast.is-warn { border-left-color: var(--warn); }
 .xui-toast.is-error { border-left-color: var(--danger); }
@@ -1301,7 +1421,12 @@
   min-width: 0;
 }
 
-/* ---------- 19. Pure CSS Tooltip ---------- */
+/* ---------- 19. Tooltip ----------
+ * XUI.ui.initTooltips() upgrades every [data-tooltip] host to a single floating
+ * .xui-tooltip node with viewport clamping, edge flipping and transform-origin
+ * anchoring. The pure-CSS fallback below only remains for keyboard focus and for
+ * consumers who never load the JS layer.
+ */
 [data-tooltip] {
   position: relative;
 }
@@ -1326,12 +1451,54 @@
   animation: xui-fade-in var(--d-fast) var(--ease-out);
 }
 
-/* ---------- 20. Skeleton & Empty State ---------- */
+/* Once the JS layer owns hover tooltips, silence the CSS hover pseudo only
+ * (focus-visible keeps working for keyboard users). */
+html.xui-tooltip-js [data-tooltip]:hover::after {
+  content: none;
+}
+
+.xui-tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  max-width: 280px;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-elev-4);
+  color: var(--text-1);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--t-micro-size);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: var(--z-tooltip);
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--d-fast) var(--ease-out);
+}
+
+.xui-tooltip.is-open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ---------- 20. Skeleton & Empty State ----------
+ * Base surface is flat; the highlight is a composited pseudo-element swept with
+ * transform (see xui-skeleton-sweep) so the animation never triggers repaint.
+ */
 .xui-skeleton {
+  position: relative;
+  overflow: hidden;
   border-radius: var(--r-sm);
-  background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%);
-  background-size: 200% 100%;
-  animation: xui-skeleton-shimmer var(--d-skeleton) linear infinite;
+  background: var(--skeleton-a);
+}
+
+.xui-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 25%, var(--skeleton-b) 50%, transparent 75%);
+  animation: xui-skeleton-sweep var(--d-skeleton) var(--ease) infinite;
 }
 
 .xui-empty {

@@ -132,18 +132,28 @@
   --r-lg: 14px;
   --r-pill: 999px;
 
-  /* ---------- Motion ---------- */
+  /* ---------- Motion ----------
+   * Budgeted by trigger frequency (R-MOTION-02: any repeatable interaction <= 500ms):
+   *   instant / fast  -> 100+/day keys & hovers, must feel 0-latency
+   *   switch / base   -> panel & overlay enter
+   *   exit            -> overlay leave, always <= its matching enter (R-MOTION-01)
+   */
   --d-instant: 75ms;
   --d-fast: 120ms;
   --d-switch: 180ms;
   --d-base: 200ms;
   --d-slow: 320ms;
+  --d-exit: 140ms;
   --d-skeleton: 1400ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-scale: 1;
+  /* Tactile feedback: multiplied by --motion-scale so reduced motion becomes a no-op */
+  --press-scale: 0.975;
+  --hover-lift: -1px;
 
   /* ---------- Layout & Component Dimensions (Default Density) ---------- */
   --sidebar-w: 228px;
@@ -393,8 +403,11 @@
   --d-switch: 120ms;
   --d-base: 140ms;
   --d-slow: 200ms;
+  --d-exit: 90ms;
   --ease-spring: cubic-bezier(0.2, 0, 0, 1);
   --motion-scale: 0.5;
+  --press-scale: 0.99;
+  --hover-lift: 0px;
 }
 
 :root[data-motion="reduced"] {
@@ -403,5 +416,8 @@
   --d-switch: 0.01ms;
   --d-base: 0.01ms;
   --d-slow: 0.01ms;
+  --d-exit: 0.01ms;
   --motion-scale: 0;
+  --press-scale: 1;
+  --hover-lift: 0px;
 }

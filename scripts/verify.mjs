@@ -129,5 +129,117 @@ if (missingInEn.length || missingInZh.length) {
   pass(`Locale parity OK (${zhKeys.length} keys in zh-CN & en-US)`);
 }
 
+/* ==========================================================================
+ * 5. Motion & Interaction Rules
+ *    R-MOTION-01  exit <= enter
+ *    R-MOTION-02  repeatable interaction <= 500ms
+ *    R-MOTION-03  reduced-motion fallback must exist
+ *    R-FOCUS-02   focus rings may not be box-shadow-only
+ *    Composited    @keyframes may only animate transform / opacity / clip-path
+ * ========================================================================== */
+
+function extractBlock(src, selectorRegex) {
+  const m = src.match(selectorRegex);
+  if (!m) return null;
+  const start = src.indexOf("{", m.index);
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") {
+      depth--;
+      if (depth === 0) return src.slice(start + 1, i);
+    }
+  }
+  return null;
+}
+
+function toMs(value) {
+  const m = String(value).trim().match(/^([\d.]+)\s*(ms|s)$/);
+  if (!m) return NaN;
+  return m[2] === "s" ? parseFloat(m[1]) * 1000 : parseFloat(m[1]);
+}
+
+function durationTokens(block) {
+  const out = {};
+  if (!block) return out;
+  for (const m of block.matchAll(/--d-([a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = toMs(m[2]);
+  return out;
+}
+
+const rootBlock = extractBlock(tokensCss, /:root\s*\{/);
+const subtleBlock = extractBlock(tokensCss, /:root\[data-motion="subtle"\]\s*\{/);
+const baseDur = durationTokens(rootBlock);
+const subtleDur = durationTokens(subtleBlock);
+
+if (isNaN(baseDur.exit)) {
+  fail("tokens.css is missing --d-exit (overlay leave duration)");
+} else if (baseDur.exit > baseDur.base) {
+  fail(`R-MOTION-01 — --d-exit (${baseDur.exit}ms) must be <= --d-base (${baseDur.base}ms)`);
+} else {
+  pass(`R-MOTION-01 — exit ${baseDur.exit}ms <= enter ${baseDur.base}ms`);
+}
+
+if (isNaN(subtleDur.exit)) fail('tokens.css [data-motion="subtle"] is missing --d-exit');
+else if (subtleDur.exit > subtleDur.base) fail(`R-MOTION-01 [subtle] — --d-exit (${subtleDur.exit}ms) > --d-base (${subtleDur.base}ms)`);
+else pass(`R-MOTION-01 [subtle] — exit ${subtleDur.exit}ms <= enter ${subtleDur.base}ms`);
+
+const slowTokens = Object.entries(baseDur).filter(([k, v]) => k !== "skeleton" && v > 500);
+if (slowTokens.length) fail(`R-MOTION-02 — repeatable motion over 500ms: ${slowTokens.map(([k, v]) => `--d-${k}=${v}ms`).join(", ")}`);
+else pass(`R-MOTION-02 — all interaction tokens <= 500ms (--d-skeleton exempt)`);
+
+const motionCss = fs.readFileSync(path.join(ROOT, "css", "motion.css"), "utf8");
+const reducedBlocks = [
+  extractBlock(motionCss, /:root\[data-motion="reduced"\]\s*\*/),
+  extractBlock(motionCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/),
+];
+const reducedOk = reducedBlocks.every(
+  (b) => b && /animation-duration/.test(b) && /transition-duration/.test(b) && /!important/.test(b)
+);
+if (reducedOk) pass("R-MOTION-03 — reduced-motion fallback neutralizes animation & transition durations");
+else fail("R-MOTION-03 — motion.css must disable animation/transition durations for both data-motion=reduced and prefers-reduced-motion");
+
+const FORBIDDEN_KEYFRAME_PROPS = [
+  "width", "height", "top", "left", "right", "bottom",
+  "margin", "padding", "background-position", "box-shadow", "font-size",
+];
+
+for (const file of cssFiles) {
+  const src = fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  // Composited-only keyframes
+  const offenders = [];
+  const re = /@keyframes\s+([\w-]+)\s*\{/g;
+  let km;
+  while ((km = re.exec(src))) {
+    const start = src.indexOf("{", km.index);
+    let depth = 0;
+    let end = start;
+    for (let i = start; i < src.length; i++) {
+      if (src[i] === "{") depth++;
+      else if (src[i] === "}") { depth--; if (depth === 0) { end = i; break; } }
+    }
+    const body = src.slice(start + 1, end);
+    for (const prop of FORBIDDEN_KEYFRAME_PROPS) {
+      if (new RegExp(`(^|[;{\\s])${prop}\\s*:`, "m").test(body)) offenders.push(`@keyframes ${km[1]} animates ${prop}`);
+    }
+  }
+  if (offenders.length) fail(`${file} — non-composited keyframes: ${offenders.join("; ")}`);
+  else pass(`${file} — keyframes animate composited properties only`);
+
+  // Focus rings must not rely on box-shadow alone (lost under forced-colors)
+  const shadowOnly = [];
+  for (const rm of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = rm[1].trim();
+    const decls = rm[2];
+    if (!/:focus(?:-visible|-within)?/.test(selector)) continue;
+    if (!/box-shadow\s*:\s*0\s+0\s+0/.test(decls)) continue;
+    // `outline: none` does not count — the ring must be a real outline value.
+    if (/outline\s*:\s*(?!none\b|0\b)/.test(decls)) continue;
+    shadowOnly.push(selector.replace(/\s+/g, " "));
+  }
+  if (shadowOnly.length) fail(`${file} — R-FOCUS-02 box-shadow-only focus ring: ${shadowOnly.join(" | ")}`);
+  else pass(`${file} — focus rings keep a real outline`);
+}
+
 console.log(`\nSummary: ${checks - errors}/${checks} checks passed.`);
 if (errors > 0) process.exit(1);

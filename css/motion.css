@@ -9,6 +9,11 @@
   to { opacity: 1; }
 }
 
+@keyframes xui-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes xui-pop-in {
   from {
     opacity: 0;
@@ -20,6 +25,17 @@
   }
 }
 
+@keyframes xui-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-4px * var(--motion-scale))) scale(0.97);
+  }
+}
+
 @keyframes xui-dialog-in {
   from {
     opacity: 0;
@@ -28,6 +44,17 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes xui-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(8px * var(--motion-scale))) scale(0.98);
   }
 }
 
@@ -68,9 +95,11 @@
   to { transform: rotate(360deg); }
 }
 
-@keyframes xui-skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+/* Shimmer sweeps a composited pseudo-element (transform only) —
+ * never animates background-position, which repaints the whole surface every frame. */
+@keyframes xui-skeleton-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 @keyframes xui-pulse-dot {
@@ -84,13 +113,23 @@
   100% { transform: translateX(220%) scaleX(0.35); }
 }
 
-/* Reusable Animation Utility Classes */
+/* Reusable Animation Utility Classes
+ * Enter uses --d-base; paired exit uses --d-exit and must stay <= enter (R-MOTION-01).
+ */
 .xui-anim-fade {
   animation: xui-fade-in var(--d-base) var(--ease-out) both;
 }
 
+.xui-anim-fade-out {
+  animation: xui-fade-out var(--d-exit) var(--ease-out) both;
+}
+
 .xui-anim-pop {
   animation: xui-pop-in var(--d-fast) var(--ease-out) both;
+}
+
+.xui-anim-pop-out {
+  animation: xui-pop-out var(--d-exit) var(--ease-out) both;
 }
 
 .xui-anim-slide-up {
