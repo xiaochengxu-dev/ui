@@ -24,6 +24,17 @@
   flex: none;
 }
 
+/* 展厅顶栏塞了明暗 / 皮肤 / 密度 / 动效 / 语言 / 命令面板六组控件：
+ * 视口偏窄或切到英文时 .sc-controls 会换行，而 .xui-topbar 是固定高度，
+ * 换行后的第二排会溢出并压住下方内容。这里按内容增高，让换行成为正常布局。 */
+.sc-topbar {
+  height: auto;
+  min-height: var(--topbar-h);
+  flex-wrap: wrap;
+  row-gap: var(--s-1-5);
+  padding-block: var(--s-1-5);
+}
+
 .sc-controls {
   display: flex;
   align-items: center;
