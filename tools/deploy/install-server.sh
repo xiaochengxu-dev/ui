@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-# tools/deploy/install-server.sh —— 在 mf01 上落地部署入口，并授权 / 撤销 CI 密钥
+# tools/deploy/install-server.sh —— 在 mf01 上落地部署入口（应急通道），并授权 / 撤销临时公钥
+#
+# 日常发布走 webhook（GitHub → webhook.xiaozhai.dev → mf01），**不需要任何 SSH 密钥**；
+# 这里的能力只用于应急：某次要绕过 webhook、从一台外来机器直接发布时，才临时授权一把公钥。
 #
 # 幂等，可重复执行；写 /etc/ssh/ 的部分需要 sudo。
 #
 # 通过环境变量传参（避免在命令行里拼长公钥的引号地狱）：
 #   XUI_STUB_SRC=/tmp/xui-deploy   ← 要安装的 stub 路径（不传则跳过）
-#   XUI_PUBKEY='ssh-ed25519 ...'   ← 要授权/撤销的 CI 公钥（不传则只装 stub）
+#   XUI_PUBKEY='ssh-ed25519 ...'   ← 要授权/撤销的临时公钥（不传则只装 stub）
 #   XUI_REVOKE=1                   ← 撤销该公钥而不是追加
 #   XUI_TARGET_USER=boyce          ← 目标账号，默认 boyce
 #
@@ -15,15 +18,15 @@
 #   scp tools/deploy/xui-deploy.server mf01:/tmp/xui-deploy
 #   ssh mf01 "sudo XUI_STUB_SRC=/tmp/xui-deploy bash -s" < tools/deploy/install-server.sh
 #
-#   # 2) 追加 CI 公钥（密钥泄漏时就换一把）
-#   ssh mf01 "sudo XUI_PUBKEY='$(cat ci_deploy.pub)' bash -s" < tools/deploy/install-server.sh
+#   # 2) 临时授权一把应急公钥（用完记得撤）
+#   ssh mf01 "sudo XUI_PUBKEY='$(cat tmp_deploy.pub)' bash -s" < tools/deploy/install-server.sh
 #
-#   # 3) 撤销 CI 公钥
-#   ssh mf01 "sudo XUI_REVOKE=1 XUI_PUBKEY='$(cat ci_deploy.pub)' bash -s" < tools/deploy/install-server.sh
+#   # 3) 撤销该公钥
+#   ssh mf01 "sudo XUI_REVOKE=1 XUI_PUBKEY='$(cat tmp_deploy.pub)' bash -s" < tools/deploy/install-server.sh
 #
 # 为什么写在 /etc/ssh/tunnel_keys/ 而不是 ~/.ssh/authorized_keys：
 #   公网入口跑的是独立 sshd 实例（/etc/ssh/sshd_tunnel_config），
-#   AuthorizedKeysFile 指向 /etc/ssh/tunnel_keys/%u —— 独立白名单，撤销 CI 不影响本人登录。
+#   AuthorizedKeysFile 指向 /etc/ssh/tunnel_keys/%u —— 独立白名单，撤销临时公钥不影响本人登录。
 # =============================================================================
 
 set -euo pipefail

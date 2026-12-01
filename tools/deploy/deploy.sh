@@ -2,9 +2,8 @@
 # =============================================================================
 # tools/deploy/deploy.sh —— Xiaozhai Dev UI 远端部署逻辑（本仓唯一一份）
 #
-# 由 tools/deploy/xui-deploy.server 解包后调用，CI 与本机发布共用：
-#   CI   : 推送 main → GitHub Actions → ssh "deploy" < site.tar.gz
-#   本机 : ./tools/deploy-xiaozhai.ps1 → 同一入口执行
+# 由 webhook 流水线（私有仓 xiaozhai-dev/webhook 的 projects/xiaozhai-ui.sh）
+# 与本地 tools/deploy-xiaozhai.ps1 共用：两处都写同一个 .build-info 后交给本脚本落地。
 #
 # 用法：XUI_MODE=deploy|dry-run bash deploy.sh <解包目录>
 #
@@ -18,7 +17,7 @@
 #   * vhost 内容不变就不碰（避免每发一次就刷 backup），变了先在内存里 nginx -t 校验，失败即还原；
 #   * 任何一步失败（含 reload 失败、本机冒烟失败、commit 对不上）都整体回滚并退出非 0，
 #     绝不留「文件换了但没生效」的中间态。
-#   * flock 串行化：本机手工发布与 CI 撞车时排队，不交叉写目录。
+#   * flock 串行化：webhook 发布与本机手工发布撞车时排队，不交叉写目录。
 # =============================================================================
 
 set -euo pipefail
@@ -92,7 +91,7 @@ fi
 [ "$MODE" = "deploy" ] || die "未知模式：$MODE（只接受 deploy / dry-run）"
 
 # ---------------------------------------------------------------------------
-# 3. 串行化：本机手工发布 / CI 同时触发时排队
+# 3. 串行化：本机手工发布 / webhook 发布同时触发时排队
 # ---------------------------------------------------------------------------
 exec 9>"$LOCKFILE"
 flock -n 9 || die "已有另一个部署在进行（$LOCKFILE），本次退出"
@@ -112,6 +111,20 @@ done
 find "$NEW" -type d -exec chmod 755 {} +
 find "$NEW" -type f -exec chmod 644 {} +
 info "已就绪：$NEW（$FILES 个文件）"
+
+# 构建号：往页面里注入 <meta name="xui-build-id">，配合 js/build.js 轮询 .build-info，
+# 用户手上旧页面在发布后会自动刷新。口径必须与 .build-info 一致：id = <commit>@<builtAt>。
+BUILD_ID="$COMMIT${BUILT_AT:+@$BUILT_AT}"
+PAGE_FILE="$NEW/showcase/index.html"
+INJECTED=0
+if [ -f "$PAGE_FILE" ] && grep -q 'name="xui-build-id"' "$PAGE_FILE"; then
+  # 只换 content 的值；commit 是十六进制、builtAt 是 ISO 时间，不含 sed 特殊字符
+  sed -E -i "s|(name=\"xui-build-id\" content=\")[^\"]*(\")|\1${BUILD_ID}\2|" "$PAGE_FILE"
+  INJECTED=1
+  info "页面构建号：$BUILD_ID"
+else
+  info "页面里没有 build-id 占位符，跳过注入（该页面不会自动刷新）"
+fi
 
 SWAPPED=0
 VHOST_BACKUP=""
@@ -247,11 +260,24 @@ retry_until ".build-info commit" "$COMMIT" commit_local \
   || rollback ".build-info 对不上：线上不是本次版本 $COMMIT"
 info ".build-info commit = $COMMIT（与本次发布一致）"
 
+# 自动刷新的前提是「页面自带的构建号 == 端点里的构建号」：任何一个没落地，
+# 用户就会一直停在旧页面而没人发现。这条断言把两边的口径钉死在一起。
+if [ "$INJECTED" = "1" ]; then
+  page_build_id() { # -> 线上页面里注入的构建号
+    curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/?cb=$STAMP" 2>/dev/null \
+      | sed -n 's/.*name="xui-build-id" content="\([^"]*\)".*/\1/p' | head -1 || true
+  }
+  retry_until "页面 build-id" "$BUILD_ID" page_build_id \
+    || rollback "页面里的 build-id 不是本次版本（自动刷新会失效）"
+  info "页面 build-id = $BUILD_ID（发布后自动刷新已生效）"
+fi
+
 # ---------------------------------------------------------------------------
 # 8. 收尾
 # ---------------------------------------------------------------------------
 say "6/6 完成"
 info "站点：$SITE_ROOT"
 info "版本：$COMMIT（${BUILT_AT:-?}）"
+[ "$INJECTED" = "1" ] && info "构建号：$BUILD_ID（页面轮询 .build-info，发布后自动刷新）"
 info "回滚：mv $PREV $SITE_ROOT && docker exec $CONTAINER nginx -s reload"
-info "公网验证由调用方完成（CI 会再断言 https://$DOMAIN/ 的 302 与 /showcase/ 的 200）"
+info "公网验证由调用方完成（webhook 流水线会再断言 https://$DOMAIN/ 的 302 与 /showcase/ 的 200）"

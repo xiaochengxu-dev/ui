@@ -4,18 +4,19 @@
 #
 # 安装位置：/home/boyce/bin/xui-deploy（由 tools/deploy/install-server.sh 落地）
 #
-# 两个调用方共用同一入口：
-#   1) GitHub Actions（密钥在 /etc/ssh/tunnel_keys/boyce 里带 restrict+command=）：
-#        ssh USER@HOST deploy   < site.tar.gz
-#   2) 本机 tools/deploy-xiaozhai.ps1（先 scp 到 /tmp，再走同一入口）：
-#        ssh USER@HOST 'bash ~/bin/xui-deploy deploy < /tmp/xui-site.tar.gz'
+# 调用方只有一个：本机 tools/deploy-xiaozhai.ps1（应急通道，经 SSH 送包）：
+#     ssh USER@HOST 'bash ~/bin/xui-deploy deploy < /tmp/xui-site.tar.gz'
+#
+# 日常发布不走这里：GitHub push → webhook.xiaozhai.dev → webhookd/worker → 私有仓
+# xiaozhai-dev/webhook 的 projects/xiaozhai-ui.sh 直接在服务器上跑部署，
+# GitHub 侧不持有任何服务器凭据。
 #
 # stub 只做三件事：校验模式 → 把 stdin 的 tar.gz 解到与站点同盘的临时目录 →
 # 执行包内 .deploy/deploy.sh。真正的部署逻辑随仓库下发，改流程不用再动服务器。
 #
-# 安全口径：包内 .deploy/deploy.sh 来自本仓 CI，等于「拿到部署密钥就能执行这个
-# 用户可以执行的任意脚本」，所以密钥只放 GitHub Actions secret，且在白名单里用
-# restrict + command= 锁死到本文件，连普通登录都不允许。
+# 安全口径：包内 .deploy/deploy.sh 来自本仓，等于「能登录这个用户就能执行它」。
+# 应急授权只在 /etc/ssh/tunnel_keys/<user> 里按需追加，且带 restrict+command= 锁死到
+# 本文件（开不了 shell）；用完立刻 XUI_REVOKE=1 撤掉。
 # =============================================================================
 
 set -euo pipefail
@@ -35,7 +36,7 @@ PARENT="$(dirname "$SITE_ROOT")"
 STAGE="$(mktemp -d "$PARENT/.xui-stage.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
-# --no-same-owner：CI 打的包没必要以构建机 uid 落盘
+# --no-same-owner：包没必要以发送方的 uid 落盘
 tar -xzf - -C "$STAGE" --no-same-owner
 
 [ -f "$STAGE/.deploy/deploy.sh" ] || { echo "xui-deploy: 包里缺 .deploy/deploy.sh" >&2; exit 4; }
