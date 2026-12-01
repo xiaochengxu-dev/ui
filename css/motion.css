@@ -1,0 +1,123 @@
+/* ==========================================================================
+ * XUI Motion & Micro-Animation System
+ * Restrained studio choreography: crisp, purposeful, never sluggish.
+ * Controlled via <html data-motion="full|subtle|reduced"> and OS preference.
+ * ========================================================================== */
+
+@keyframes xui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes xui-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-4px * var(--motion-scale))) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes xui-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8px * var(--motion-scale))) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes xui-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(16px * var(--motion-scale)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes xui-toast-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(16px * var(--motion-scale)));
+  }
+}
+
+@keyframes xui-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(10px * var(--motion-scale)));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes xui-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes xui-skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes xui-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+@keyframes xui-progress-indeterminate {
+  0% { transform: translateX(-100%) scaleX(0.35); }
+  50% { transform: translateX(25%) scaleX(0.6); }
+  100% { transform: translateX(220%) scaleX(0.35); }
+}
+
+/* Reusable Animation Utility Classes */
+.xui-anim-fade {
+  animation: xui-fade-in var(--d-base) var(--ease-out) both;
+}
+
+.xui-anim-pop {
+  animation: xui-pop-in var(--d-fast) var(--ease-out) both;
+}
+
+.xui-anim-slide-up {
+  animation: xui-slide-up var(--d-base) var(--ease-out) both;
+}
+
+.xui-anim-spin {
+  animation: xui-spin 760ms linear infinite;
+}
+
+/* Reduced Motion Contract: explicit data-motion="reduced" OR OS setting (unless user explicitly chose full) */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) *,
+  :root:not([data-motion="full"]) *::before,
+  :root:not([data-motion="full"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

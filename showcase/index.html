@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B0C0E">
+  <title>Xiaozhai Dev UI — 通用桌面与 Web 设计系统</title>
+  <meta name="description" content="Xiaozhai Dev UI (XUI)：零依赖、零构建的高密度桌面与 Web 设计系统 —— 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/xui.css">
+  <link rel="stylesheet" href="./showcase.css">
+</head>
+<body>
+  <div class="xui-shell">
+    <!-- Global Studio Control Bar -->
+    <header class="xui-topbar">
+      <div class="xui-topbar-group">
+        <button type="button" class="xui-icon-btn is-sm xui-only-mobile" id="btn-mobile-nav" aria-label="Menu"></button>
+        <div class="sc-brand">
+          <span class="sc-brand-mark">X</span>
+          <span class="xui-t-small">Xiaozhai UI</span>
+          <span class="xui-badge is-accent xui-hide-mobile">v1.0</span>
+        </div>
+      </div>
+
+      <div class="sc-controls">
+        <!-- Day / Night / System -->
+        <div class="xui-seg" id="ctrl-theme" role="group" aria-label="Theme mode"></div>
+
+        <!-- Skins + Custom Color Picker -->
+        <div class="sc-swatch-bar" id="ctrl-skins" role="group" aria-label="Accent skin"></div>
+
+        <!-- Density -->
+        <div class="xui-seg xui-hide-compact" id="ctrl-density" role="group" aria-label="Density"></div>
+
+        <!-- Motion -->
+        <div class="xui-seg xui-hide-tablet" id="ctrl-motion" role="group" aria-label="Motion"></div>
+
+        <!-- Language Switch -->
+        <button type="button" class="xui-btn is-sm is-ghost" id="btn-lang"></button>
+
+        <!-- Command Palette -->
+        <button type="button" class="xui-btn is-sm" id="btn-cmdk">
+          <span id="ic-cmdk"></span>
+          <span class="xui-hide-mobile" data-i18n="sc.cmdk">命令面板</span>
+          <kbd class="xui-kbd xui-hide-mobile">Ctrl+K</kbd>
+        </button>
+      </div>
+    </header>
+
+    <div class="xui-shell-body">
+      <!-- Navigation Sidebar -->
+      <aside class="xui-sidebar xui-responsive-auto" id="sc-sidebar">
+        <div class="xui-sidebar-scroll">
+          <div class="xui-nav-group">
+            <div class="xui-nav-label" data-i18n="sc.nav.system">设计系统</div>
+            <button type="button" class="xui-nav-item is-active" data-view="kit">
+              <span data-icon="layers"></span>
+              <span class="xui-nav-text" data-i18n="sc.nav.kit">令牌与组件库</span>
+            </button>
+          </div>
+
+          <div class="xui-nav-group">
+            <div class="xui-nav-label" data-i18n="sc.nav.apps">软件场景样板</div>
+            <button type="button" class="xui-nav-item" data-view="editor">
+              <span data-icon="code"></span>
+              <span class="xui-nav-text" data-i18n="sc.nav.editor">文本编辑器 / IDE</span>
+              <span class="xui-nav-meta">compact</span>
+            </button>
+            <button type="button" class="xui-nav-item" data-view="video">
+              <span data-icon="film"></span>
+              <span class="xui-nav-text" data-i18n="sc.nav.video">视频编辑器 / NLE</span>
+              <span class="xui-nav-meta">timeline</span>
+            </button>
+            <button type="button" class="xui-nav-item" data-view="chat">
+              <span data-icon="message"></span>
+              <span class="xui-nav-text" data-i18n="sc.nav.chat">聊天工具 / IM</span>
+              <span class="xui-badge is-accent">3</span>
+            </button>
+            <button type="button" class="xui-nav-item" data-view="drive">
+              <span data-icon="cloud"></span>
+              <span class="xui-nav-text" data-i18n="sc.nav.drive">云端网盘</span>
+              <span class="xui-nav-meta">vlist</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="xui-sidebar-foot">
+          <div class="xui-prop-grid">
+            <span class="xui-prop-key" data-i18n="sc.meta.theme">主题</span>
+            <span class="xui-prop-val xui-mono" id="status-theme">dark</span>
+            <span class="xui-prop-key" data-i18n="sc.meta.accent">主色</span>
+            <span class="xui-prop-val xui-mono" id="status-accent">#FF7A45</span>
+            <span class="xui-prop-key" data-i18n="sc.meta.contrast">对比度</span>
+            <span class="xui-prop-val xui-mono" id="status-contrast">7.57:1</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Canvas -->
+      <main class="xui-main">
+        <!-- ===============================================================
+             VIEW 1: Tokens & Full Component Kit
+             =============================================================== -->
+        <section class="sc-view is-active" data-view-panel="kit">
+          <div class="xui-scroll">
+            <div class="sc-page">
+              <!-- Hero Summary -->
+              <div class="sc-section">
+                <div class="xui-row-wrap" style="justify-content: space-between;">
+                  <div>
+                    <h1 class="xui-t-display" style="margin: 0 0 6px 0;" data-i18n="sc.hero.title">Xiaozhai Dev UI 系统</h1>
+                    <p class="xui-t-caption" style="margin: 0;" data-i18n="sc.hero.sub">
+                      暗色优先 · 高密度桌面质感 · 五维正交（明暗 / 换皮 / 密度 / 动效 / 多语言）· 零外部依赖
+                    </p>
+                  </div>
+                  <div class="xui-row-wrap">
+                    <button type="button" class="xui-btn is-primary" id="demo-toast" data-i18n="sc.btn.toast">触发 Toast</button>
+                    <button type="button" class="xui-btn" id="demo-dialog" data-i18n="sc.btn.dialog">打开 Dialog</button>
+                    <button type="button" class="xui-btn" id="demo-drawer" data-i18n="sc.btn.drawer">侧滑 Drawer</button>
+                    <button type="button" class="xui-btn is-ghost" id="demo-menu" data-i18n="sc.btn.menu">弹出菜单</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Surfaces & Semantic Colors -->
+              <div class="sc-section">
+                <div class="sc-section-head">
+                  <h2 class="xui-t-h2" style="margin: 0;" data-i18n="sc.sec.surfaces">表面层级与语义色板</h2>
+                  <span class="xui-t-micro xui-mono">tokens.css · WCAG AA Verified</span>
+                </div>
+                <div class="sc-ramp" id="token-ramp"></div>
+              </div>
+
+              <!-- Buttons & Controls -->
+              <div class="sc-section">
+                <div class="sc-section-head">
+                  <h2 class="xui-t-h2" style="margin: 0;" data-i18n="sc.sec.controls">按钮、表单与微交互</h2>
+                  <span class="xui-t-micro xui-mono">components.css</span>
+                </div>
+                <div class="xui-grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.buttons">按钮变体与状态</div>
+                    <div class="xui-row-wrap">
+                      <button type="button" class="xui-btn is-primary" data-i18n="sc.btn.primary">主操作</button>
+                      <button type="button" class="xui-btn" data-i18n="sc.btn.secondary">次操作</button>
+                      <button type="button" class="xui-btn is-soft" data-i18n="sc.btn.soft">柔和强调</button>
+                      <button type="button" class="xui-btn is-ghost" data-i18n="sc.btn.ghost">幽灵</button>
+                      <button type="button" class="xui-btn is-danger" data-i18n="sc.btn.danger">危险</button>
+                      <button type="button" class="xui-btn is-primary" id="demo-loading-btn" data-i18n="sc.btn.loading">点击模拟加载</button>
+                      <button type="button" class="xui-btn" disabled data-i18n="sc.btn.disabled">禁用</button>
+                    </div>
+                    <hr class="xui-divider">
+                    <div class="xui-row-wrap">
+                      <span class="xui-badge is-accent">Accent</span>
+                      <span class="xui-badge is-info">Info</span>
+                      <span class="xui-badge is-success"><span class="xui-dot is-success"></span>Online</span>
+                      <span class="xui-badge is-warn">Syncing</span>
+                      <span class="xui-badge is-danger">Error</span>
+                      <kbd class="xui-kbd">Ctrl</kbd>
+                      <kbd class="xui-kbd">K</kbd>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.forms">输入框、开关与滑块</div>
+                    <div class="xui-field">
+                      <label class="xui-field-label" data-i18n="sc.form.search">全局搜索</label>
+                      <div class="xui-input-wrap has-icon">
+                        <span class="xui-input-icon" data-icon="search"></span>
+                        <input type="text" class="xui-input" data-i18n-placeholder="sc.form.searchPh" placeholder="搜索组件、文件或命令…">
+                      </div>
+                    </div>
+                    <div class="xui-row-wrap" style="justify-content: space-between;">
+                      <label class="xui-toggle">
+                        <input type="checkbox" checked>
+                        <span class="xui-toggle-track"><span class="xui-toggle-knob"></span></span>
+                        <span class="xui-t-small" data-i18n="sc.form.sync">跨窗口同步</span>
+                      </label>
+                      <label class="xui-check">
+                        <input type="checkbox" checked>
+                        <span data-i18n="sc.form.auto">自动保存</span>
+                      </label>
+                    </div>
+                    <div class="xui-field">
+                      <div class="xui-row" style="justify-content: space-between;">
+                        <span class="xui-field-label" data-i18n="sc.form.zoom">视图缩放</span>
+                        <span class="xui-t-micro xui-mono" id="demo-slider-val">72%</span>
+                      </div>
+                      <input type="range" class="xui-slider" id="demo-slider" min="0" max="100" value="72">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Virtual List & Skeleton -->
+              <div class="sc-section">
+                <div class="sc-section-head">
+                  <h2 class="xui-t-h2" style="margin: 0;" data-i18n="sc.sec.vlist">万级虚拟滚动列表（视口 ±10 行）</h2>
+                  <span class="xui-t-micro xui-mono">10,000 rows · 60fps</span>
+                </div>
+                <div id="demo-vlist" style="height: 220px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 2: Text Editor / IDE Demo
+             =============================================================== -->
+        <section class="sc-view" data-view-panel="editor">
+          <div class="sc-app-frame">
+            <div class="xui-shell-body">
+              <div class="xui-activity-bar">
+                <button type="button" class="xui-activity-btn is-active" data-icon="fileText" data-tooltip="Explorer"></button>
+                <button type="button" class="xui-activity-btn" data-icon="search" data-tooltip="Search"></button>
+                <button type="button" class="xui-activity-btn" data-icon="gitBranch" data-tooltip="Source Control"></button>
+                <button type="button" class="xui-activity-btn" data-icon="terminal" data-tooltip="Terminal"></button>
+              </div>
+
+              <div class="xui-split" style="flex:1;">
+                <div class="xui-split-pane xui-hide-mobile" data-min="160" style="flex: 0 0 210px; background: var(--bg-elev-1);">
+                  <div class="xui-panel-head">
+                    <span data-i18n="sc.ed.explorer">工作区</span>
+                    <span class="xui-t-micro xui-mono">src/</span>
+                  </div>
+                  <div class="xui-scroll" style="padding: var(--s-2);">
+                    <div class="xui-tree" id="editor-tree">
+                      <button type="button" class="xui-tree-row" aria-expanded="true" style="--depth:0">
+                        <span class="xui-tree-chevron" data-icon="chevronRight"></span>
+                        <span data-icon="folder"></span><span>xiaozhai-editor</span>
+                      </button>
+                      <div class="xui-tree-children is-open">
+                        <button type="button" class="xui-tree-row is-active" data-editor-file="theme.ts" style="--depth:1">
+                          <span data-icon="code"></span><span>theme.ts</span>
+                        </button>
+                        <button type="button" class="xui-tree-row" data-editor-file="buffer.rs" style="--depth:1">
+                          <span data-icon="file"></span><span>buffer.rs</span>
+                        </button>
+                        <button type="button" class="xui-tree-row" data-editor-file="README.md" style="--depth:1">
+                          <span data-icon="fileText"></span><span>README.md</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="xui-split-handle xui-hide-mobile"></div>
+
+                <div class="xui-split-pane" style="flex:1;">
+                  <div class="xui-split" data-dir="vertical">
+                    <div class="xui-split-pane" data-min="160" style="flex: 1 1 68%;">
+                      <div class="xui-tabs-list is-editor" id="editor-tabs">
+                        <button type="button" class="xui-tab is-active" data-editor-file="theme.ts">
+                          <span class="xui-dot is-accent"></span>theme.ts
+                        </button>
+                        <button type="button" class="xui-tab" data-editor-file="buffer.rs">buffer.rs</button>
+                        <button type="button" class="xui-tab" data-editor-file="README.md">README.md</button>
+                      </div>
+                      <div class="sc-code-surface" id="editor-code"></div>
+                    </div>
+                    <div class="xui-split-handle"></div>
+                    <div class="xui-split-pane" data-min="90" style="flex: 0 0 132px;">
+                      <div class="xui-panel-head">
+                        <span data-i18n="sc.ed.terminal">终端输出</span>
+                        <span class="xui-badge is-success">0 errors</span>
+                      </div>
+                      <div class="sc-terminal">
+                        <div>$ cargo check --workspace</div>
+                        <div style="color: var(--success);">  Finished `dev` profile [unoptimized] target(s) in 0.42s</div>
+                        <div>$ npm run verify</div>
+                        <div style="color: var(--accent);">  Summary: 34/34 design system checks passed.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <footer class="xui-statusbar">
+              <div class="xui-statusbar-group">
+                <span class="xui-status-item"><span data-icon="gitBranch"></span>main</span>
+                <span class="xui-status-item"><span class="xui-dot is-success"></span>LSP Ready</span>
+              </div>
+              <div class="xui-statusbar-group">
+                <span class="xui-status-item">Ln 8, Col 24</span>
+                <span class="xui-status-item">UTF-8</span>
+                <span class="xui-status-item">TypeScript</span>
+              </div>
+            </footer>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 3: Video Editor / NLE Demo
+             =============================================================== -->
+        <section class="sc-view" data-view-panel="video">
+          <div class="sc-app-frame">
+            <div class="xui-toolbar">
+              <button type="button" class="xui-btn is-sm is-primary" id="nle-play">
+                <span data-icon="play"></span><span data-i18n="sc.nle.play">播放 / 暂停</span>
+              </button>
+              <button type="button" class="xui-icon-btn is-sm" data-icon="scissors" data-tooltip="Razor Cut (C)"></button>
+              <button type="button" class="xui-icon-btn is-sm" data-icon="waveform" data-tooltip="Audio Mixer"></button>
+              <span class="xui-divider-v"></span>
+              <span class="xui-t-caption xui-mono" id="nle-tc-bar">00:00:12:15</span>
+              <span class="xui-spacer"></span>
+              <span class="xui-badge">3840×2160 · 30fps</span>
+              <button type="button" class="xui-btn is-sm is-soft" id="nle-export" data-i18n="xui.action.export">导出</button>
+            </div>
+
+            <div class="xui-split" data-dir="vertical" style="flex:1;">
+              <div class="xui-split-pane" data-min="180" style="flex: 1 1 58%;">
+                <div class="xui-shell-body">
+                  <div class="sc-nle-viewport">
+                    <div class="sc-nle-canvas">
+                      <div class="sc-nle-safe"></div>
+                      <div class="sc-nle-hud">
+                        <span class="xui-badge is-accent">PROGRAM · REC.709</span>
+                        <span class="xui-badge">LUT: Studio Film</span>
+                      </div>
+                      <div class="sc-nle-hud">
+                        <span class="sc-nle-tc" id="nle-tc-main">00:00:12:15</span>
+                        <span class="xui-t-caption" style="color: var(--text-pure);">Clip_04_FloatingIsland.mov</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <aside class="xui-inspector xui-responsive-auto">
+                    <div class="xui-panel-head">
+                      <span data-i18n="sc.nle.inspector">属性检查器</span>
+                      <span class="xui-t-micro">Transform</span>
+                    </div>
+                    <div class="xui-panel-body xui-stack">
+                      <div class="xui-field">
+                        <div class="xui-row" style="justify-content:space-between;">
+                          <span class="xui-field-label" data-i18n="sc.nle.scale">缩放</span>
+                          <span class="xui-t-micro xui-mono" id="nle-scale-v">100%</span>
+                        </div>
+                        <input type="range" class="xui-slider" id="nle-scale" min="50" max="200" value="100">
+                      </div>
+                      <div class="xui-field">
+                        <div class="xui-row" style="justify-content:space-between;">
+                          <span class="xui-field-label" data-i18n="sc.nle.opacity">不透明度</span>
+                          <span class="xui-t-micro xui-mono" id="nle-opacity-v">100%</span>
+                        </div>
+                        <input type="range" class="xui-slider" id="nle-opacity" min="0" max="100" value="100">
+                      </div>
+                      <hr class="xui-divider">
+                      <div class="xui-prop-grid">
+                        <span class="xui-prop-key">Codec</span><span class="xui-prop-val xui-mono">ProRes 422</span>
+                        <span class="xui-prop-key">Audio</span><span class="xui-prop-val xui-mono">48 kHz · 24-bit</span>
+                        <span class="xui-prop-key">Color</span><span class="xui-prop-val xui-mono">ACEScct</span>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              </div>
+
+              <div class="xui-split-handle"></div>
+
+              <div class="xui-split-pane" data-min="150" style="flex: 0 0 210px; padding: var(--s-2-5); background: var(--bg-elev-1);">
+                <div class="xui-timeline" id="nle-timeline" style="height:100%;">
+                  <div class="xui-timeline-ruler">
+                    <span style="width:25%;">00:00</span>
+                    <span style="width:25%;">00:10</span>
+                    <span style="width:25%;">00:20</span>
+                    <span style="width:25%;">00:30</span>
+                  </div>
+                  <div class="xui-timeline-track">
+                    <div class="xui-timeline-head"><span>V2 · Title</span><span class="xui-dot is-accent"></span></div>
+                    <div class="xui-timeline-lane">
+                      <div class="xui-clip is-fx" style="left:18%;width:24%;">LowerThird_Intro</div>
+                      <div class="xui-playhead" data-nle-head style="left:36%;"></div>
+                    </div>
+                  </div>
+                  <div class="xui-timeline-track">
+                    <div class="xui-timeline-head"><span>V1 · Main</span><span class="xui-dot is-success"></span></div>
+                    <div class="xui-timeline-lane">
+                      <div class="xui-clip is-video is-selected" style="left:4%;width:38%;">Clip_04_FloatingIsland.mov</div>
+                      <div class="xui-clip is-video" style="left:43%;width:40%;">Clip_05_CloudSea.mov</div>
+                      <div class="xui-playhead" data-nle-head style="left:36%;"></div>
+                    </div>
+                  </div>
+                  <div class="xui-timeline-track">
+                    <div class="xui-timeline-head"><span>A1 · BGM</span><span class="xui-dot"></span></div>
+                    <div class="xui-timeline-lane">
+                      <div class="xui-clip is-audio" style="left:4%;width:79%;">Ambient_Horizon_Master.flac</div>
+                      <div class="xui-playhead" data-nle-head style="left:36%;"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 4: Chat / IM Tool Demo
+             =============================================================== -->
+        <section class="sc-view" data-view-panel="chat">
+          <div class="sc-app-frame">
+            <div class="xui-shell-body">
+              <aside class="sc-chat-list">
+                <div style="padding: var(--s-2-5);">
+                  <div class="xui-input-wrap has-icon">
+                    <span class="xui-input-icon" data-icon="search"></span>
+                    <input type="text" class="xui-input" data-i18n-placeholder="sc.chat.searchPh" placeholder="搜索会话…">
+                  </div>
+                </div>
+                <div class="xui-scroll" style="padding: var(--s-0) var(--s-2) var(--s-2); display:flex; flex-direction:column; gap:2px;" id="chat-channels"></div>
+              </aside>
+
+              <div class="xui-main">
+                <div class="xui-toolbar">
+                  <span data-icon="hash"></span>
+                  <strong class="xui-t-small" id="chat-room-title">design-system</strong>
+                  <span class="xui-badge is-success"><span class="xui-dot is-success is-pulse"></span>6 online</span>
+                  <span class="xui-spacer"></span>
+                  <button type="button" class="xui-btn is-sm is-ghost" id="chat-thread-btn" data-i18n="sc.chat.members">成员与详情</button>
+                </div>
+
+                <div class="sc-chat-stream" id="chat-stream"></div>
+
+                <form class="sc-chat-composer" id="chat-form">
+                  <button type="button" class="xui-icon-btn" data-icon="paperclip"></button>
+                  <input type="text" class="xui-input" id="chat-input" data-i18n-placeholder="sc.chat.inputPh" placeholder="输入消息并按 Enter 发送…">
+                  <button type="submit" class="xui-btn is-primary">
+                    <span data-icon="send"></span><span data-i18n="sc.chat.send">发送</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 5: Cloud Drive Demo
+             =============================================================== -->
+        <section class="sc-view" data-view-panel="drive">
+          <div class="sc-app-frame">
+            <div class="xui-toolbar">
+              <nav class="xui-breadcrumb">
+                <button type="button" class="xui-crumb" data-i18n="sc.drive.root">我的网盘</button>
+                <span class="xui-crumb-sep">/</span>
+                <button type="button" class="xui-crumb">Projects</button>
+                <span class="xui-crumb-sep">/</span>
+                <span class="xui-crumb is-current">Xiaozhai-Assets</span>
+              </nav>
+              <span class="xui-spacer"></span>
+              <div class="xui-seg" id="drive-view-seg">
+                <button type="button" class="xui-seg-item is-active" data-drive-mode="table"><span data-icon="list"></span></button>
+                <button type="button" class="xui-seg-item" data-drive-mode="grid"><span data-icon="grid"></span></button>
+              </div>
+              <button type="button" class="xui-btn is-sm is-primary" id="drive-upload">
+                <span data-icon="upload"></span><span data-i18n="xui.action.upload">上传</span>
+              </button>
+            </div>
+
+            <div class="xui-scroll" style="padding: var(--s-4);">
+              <div class="xui-card" style="margin-bottom: var(--s-4);">
+                <div class="xui-row" style="justify-content: space-between;">
+                  <span class="xui-t-small" data-i18n="sc.drive.quota">云端存储空间</span>
+                  <span class="xui-t-caption xui-mono">142.6 GB / 200 GB (71%)</span>
+                </div>
+                <div class="xui-progress"><div class="xui-progress-fill" style="width: 71%;"></div></div>
+              </div>
+
+              <div id="drive-table-wrap" class="xui-table-wrap">
+                <table class="xui-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="sc.drive.colName">名称</th>
+                      <th data-i18n="sc.drive.colType">类型</th>
+                      <th data-i18n="sc.drive.colSize">大小</th>
+                      <th data-i18n="sc.drive.colModified">修改时间</th>
+                      <th style="width: 48px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="drive-tbody"></tbody>
+                </table>
+              </div>
+
+              <div id="drive-grid-wrap" class="xui-grid" style="display: none;"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Zero-build classic script loading (works over HTTP and file://) -->
+  <script src="../js/theme.js"></script>
+  <script src="../js/i18n.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/components.js"></script>
+  <script src="../js/xui.js"></script>
+  <script src="./showcase.js"></script>
+</body>
+</html>
