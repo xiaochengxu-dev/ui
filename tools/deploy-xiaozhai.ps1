@@ -163,11 +163,16 @@ $localCheck = @(
 ) -join "; "
 Invoke-Native "ssh.exe" @($SshHost, $localCheck)
 
-$publicRoot = (& curl.exe -sS -o NUL -w "%{http_code}" --max-time 20 "https://$Domain/")
-$publicShow = (& curl.exe -sS -o NUL -w "%{http_code}" --max-time 20 "https://$Domain/showcase/")
-Write-Host ("  public /           -> {0} (expect 302)" -f $publicRoot)
-Write-Host ("  public /showcase/  -> {0} (expect 200)" -f $publicShow)
-if ($publicShow -ne "200") { throw "公网校验失败：/showcase/ 返回 HTTP $publicShow" }
+$publicRoot = (& curl.exe -sS -o NUL -w "%{http_code} %{redirect_url}" --max-time 20 "https://$Domain/")
+$publicFollow = (& curl.exe -sSL -o NUL -w "%{http_code} %{url_effective}" --max-time 20 "https://$Domain/")
+Write-Host ("  public /           -> {0}" -f $publicRoot)
+Write-Host ("  public / 跟随跳转  -> {0}" -f $publicFollow)
+
+# 302 的目标必须是 https + 域名 + /showcase/：绝不能带内网端口（8088 只绑回环）
+if ($publicRoot -notmatch '^302\s') { throw "公网 / 未返回 302：$publicRoot" }
+if ($publicRoot -match ':8088') { throw "302 里带了内网端口（检查 vhost 的 absolute_redirect off）：$publicRoot" }
+if ($publicRoot -notmatch [regex]::Escape("https://$Domain/showcase/")) { throw "302 目标不对：$publicRoot" }
+if ($publicFollow -notmatch '^200\s') { throw "公网 /showcase/ 跟随跳转后不是 200：$publicFollow" }
 
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $tar -Force -ErrorAction SilentlyContinue
