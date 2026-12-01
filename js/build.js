@@ -16,7 +16,10 @@
  *   - 同一个 id 60s 内只允许触发一次刷新，注入/CDN 出问题时不会把浏览器刷成风车；
  *   - 页面不可见、离线时不轮询；重新可见、恢复网络时立刻补一次检查；
  *   - file:// 打开（没有 fetch）时整体静默禁用，不影响离线使用；
- *   - 没有构建号（内联 "dev"）时退化成「基线比对」：只认打开页面之后发生的变化。
+ *   - 没有构建号（内联 "dev"）时退化成「基线比对」：只认打开页面之后发生的变化；
+ *   - 端点不可用（本地服务是旧版本、nginx 还没配上、网关 502）时退避：
+ *     连续失败 3 次把间隔抬到 30s，恢复成功后立刻回到正常节奏 ——
+ *     本地 3s 的轮询在端点缺失时只会把 devtools 刷成 404 雨。
  * ========================================================================== */
 (function (root) {
   "use strict";
@@ -30,6 +33,8 @@
   var DEV_INTERVAL = 3000;
   var RELOAD_MARK_KEY = "xui.build.reload.v1";
   var RELOAD_COOLDOWN = 60000;
+  var FAILURE_BACKOFF_AFTER = 3;
+  var FAILURE_INTERVAL = 30000;
 
   /* ---------- 页面自带的构建号 ---------- */
   function readEmbedded() {
@@ -48,7 +53,8 @@
     info: null,
     baseline: null,
     lastReloadId: "",
-    lastReloadAt: 0
+    lastReloadAt: 0,
+    failures: 0
   };
 
   function shortId(id) {
@@ -142,6 +148,7 @@
     if (root.navigator && root.navigator.onLine === false) return Promise.resolve(null);
 
     return fetchInfo().then(function (info) {
+      state.failures = 0;
       state.info = info;
       var next = idOf(info);
       if (!next) return null;
@@ -159,17 +166,22 @@
       }
       return next;
     }).catch(function () {
-      /* 网络抖动、404、file:// —— 都不该让页面报错 */
+      /* 网络抖动、404、file:// —— 都不该让页面报错，但连续失败要退避 */
+      state.failures += 1;
       return null;
     });
   }
 
   /* ---------- 定时器 / 事件 ---------- */
+  function delayAfter(interval) {
+    return state.failures >= FAILURE_BACKOFF_AFTER ? Math.max(interval, FAILURE_INTERVAL) : interval;
+  }
+
   function tick(interval) {
     state.timer = null;
     check().then(function () {
       if (state.stopped || state.timer) return;
-      state.timer = setTimeout(function () { tick(interval); }, interval);
+      state.timer = setTimeout(function () { tick(interval); }, delayAfter(interval));
     });
   }
 
