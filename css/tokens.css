@@ -27,7 +27,7 @@
 
   --text-1: #F2F3F5;
   --text-2: #A8AFBA;
-  --text-3: #757D8C;
+  --text-3: #8A93A3;
   --text-on-accent: #0B0C0E;
   --text-pure: #FFFFFF;
 
@@ -37,6 +37,9 @@
   --accent-active: #E86835;
   --accent-soft: rgba(255, 122, 69, 0.14);
   --accent-ring: rgba(255, 122, 69, 0.38);
+  /* Text/icon color for elements sitting on --accent-soft: brighter on dark surfaces
+   * so contrast stays >= 4.5:1. Skin overrides redefine --accent-hover and this tracks it. */
+  --accent-on-soft: var(--accent-hover);
 
   /* ---------- Semantic Status ---------- */
   --info: #4DA3FF;
@@ -226,7 +229,7 @@
 
   --text-1: #171A1F;
   --text-2: #555D6B;
-  --text-3: #788292;
+  --text-3: #626976;
   --text-on-accent: #FFFFFF;
   --text-pure: #000000;
 
@@ -236,6 +239,9 @@
   --accent-active: #9A350E;
   --accent-soft: rgba(200, 74, 23, 0.12);
   --accent-ring: rgba(200, 74, 23, 0.34);
+  /* On light surfaces the accent-soft tint is near-white; darken the accent text
+   * (toward --accent-active) so contrast stays >= 4.5:1. */
+  --accent-on-soft: var(--accent-active);
 
   --info: #2563EB;
   --info-soft: rgba(37, 99, 235, 0.11);

@@ -102,8 +102,12 @@
 }
 
 .xui-activity-btn.is-active {
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
+}
+
+.xui-activity-btn.is-active:hover {
+  background: var(--accent-ring);
 }
 
 .xui-activity-btn.is-active::before {
@@ -212,7 +216,11 @@
 
 .xui-nav-item.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
+}
+
+.xui-nav-item.is-active:hover {
+  background: var(--accent-ring);
 }
 
 .xui-nav-text {

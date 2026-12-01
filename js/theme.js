@@ -284,10 +284,16 @@
     if (state.density === "default") el.removeAttribute("data-density");
     else el.setAttribute("data-density", state.density);
 
-    // full 只是默认值，不等于用户的选择：默认不写属性，交回系统 prefers-reduced-motion；
-    // 用户（或 ?motion=full 深链）显式选了 full 才写属性，motion.css 才让动效真正跑起来。
-    if (state.motion === "full" && !state.motionExplicit) el.removeAttribute("data-motion");
-    else el.setAttribute("data-motion", state.motion);
+    // Default (non-explicit) "full" resolves against the OS preference so the UI
+    // reflects reality: users with prefers-reduced-motion see "reduced" active and
+    // get no animations; everyone else gets full motion. An explicit user choice
+    // (setMotion / ?motion= / persisted) always wins and writes data-motion directly.
+    if (!state.motionExplicit && state.motion === "full" && typeof window !== "undefined" && window.matchMedia) {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        state.motion = "reduced";
+      }
+    }
+    el.setAttribute("data-motion", state.motion);
 
     syncCustomAccentStyle();
     syncMetaThemeColor();

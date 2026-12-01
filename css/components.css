@@ -32,6 +32,7 @@
 .xui-btn:not(:disabled):not([data-state="loading"]):hover {
   background: var(--bg-elev-3);
   border-color: var(--line-strong);
+  transform: translateY(var(--hover-lift));
 }
 
 .xui-btn:not(:disabled):not([data-state="loading"]):active {
@@ -71,7 +72,7 @@
 .xui-btn.is-soft {
   background: var(--accent-soft);
   border-color: transparent;
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 
 .xui-btn.is-soft:not(:disabled):not([data-state="loading"]):hover {
@@ -159,7 +160,11 @@
 
 .xui-icon-btn.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
+}
+
+.xui-icon-btn.is-active:not(:disabled):hover {
+  background: var(--accent-ring);
 }
 
 .xui-icon-btn.is-danger:not(:disabled):hover {
@@ -193,7 +198,7 @@
   top: 0;
   border-radius: var(--r-xs);
   background: var(--bg-elev-3);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line-strong);
   pointer-events: none;
   transition:
     transform var(--d-switch) var(--ease-out),
@@ -230,18 +235,28 @@
 }
 
 .xui-seg-item:hover {
+  background: var(--bg-elev-3);
   color: var(--text-1);
 }
 
 .xui-seg-item.is-active {
   background: var(--bg-elev-3);
   color: var(--text-1);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line-strong);
+}
+
+.xui-seg-item.is-active:hover {
+  background: var(--bg-elev-4);
 }
 
 .xui-seg-item.is-accent.is-active {
   background: var(--accent);
   color: var(--text-on-accent);
+  box-shadow: none;
+}
+
+.xui-seg-item.is-accent.is-active:hover {
+  background: var(--accent-hover);
 }
 
 /* ---------- 3. Form Controls ---------- */
@@ -473,7 +488,7 @@
   white-space: nowrap;
 }
 
-.xui-badge.is-accent { background: var(--accent-soft); color: var(--accent); }
+.xui-badge.is-accent { background: var(--accent-soft); color: var(--accent-on-soft); }
 .xui-badge.is-info { background: var(--info-soft); color: var(--info); }
 .xui-badge.is-success { background: var(--success-soft); color: var(--success); }
 .xui-badge.is-warn { background: var(--warn-soft); color: var(--warn); }
@@ -765,8 +780,12 @@
 
 .xui-tree-row.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   font-weight: var(--t-weight-medium);
+}
+
+.xui-tree-row.is-active:hover {
+  background: var(--accent-ring);
 }
 
 .xui-tree-chevron {
@@ -887,7 +906,11 @@
 
 .xui-vlist-row.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
+}
+
+.xui-vlist-row.is-active:hover {
+  background: var(--accent-ring);
 }
 
 /* ---------- 10. Progress Bar ---------- */
@@ -1111,7 +1134,12 @@
 }
 
 .xui-menu-item.is-active {
-  color: var(--accent);
+  color: var(--accent-on-soft);
+}
+
+.xui-menu-item.is-active:hover,
+.xui-menu-item.is-active.is-focused {
+  background: var(--accent-soft);
 }
 
 .xui-menu-item.is-danger {
@@ -1367,7 +1395,7 @@
 .xui-cmdk-item:hover,
 .xui-cmdk-item.is-selected {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 
 .xui-cmdk-foot {
@@ -1814,7 +1842,7 @@ html.xui-tooltip-js [data-tooltip]:hover::after {
 .xui-scrub.is-scrubbing {
   background: var(--accent-soft);
   border-color: var(--accent-ring);
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 
 .xui-scrub:focus-visible {
