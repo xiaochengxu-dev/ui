@@ -42,6 +42,15 @@ const required = [
   "showcase/index.html",
   "showcase/showcase.js",
   "showcase/showcase.css",
+  // 图标族：缺任何一个，标签页 / 主屏 / 链接预览就退回默认图标或空白
+  "showcase/favicon.svg",
+  "showcase/favicon.ico",
+  "showcase/apple-touch-icon.png",
+  "showcase/manifest.webmanifest",
+  "showcase/og.png",
+  "showcase/icon-192.png",
+  "showcase/icon-512.png",
+  "showcase/icon-maskable-512.png",
   "README.md",
   "LICENSE",
 ];
@@ -63,10 +72,45 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
   else pass(`showcase/index.html 引用的 ${refs.size} 个本地资源都存在`);
 }
 
+/* 2b. 图标族与 manifest 自洽 ---------------------------------------------- */
+{
+  const pngSize = (rel) => {
+    const buf = fs.readFileSync(path.join(ROOT, rel));
+    if (buf.length <= 24 || buf.toString("hex", 0, 8) !== "89504e470d0a1a0a") return null;
+    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  };
+
+  const manifestRel = "showcase/manifest.webmanifest";
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, manifestRel), "utf8"));
+  const icons = manifest.icons || [];
+  const bad = [];
+
+  for (const icon of icons) {
+    const rel = `showcase/${icon.src}`;
+    if (!fs.existsSync(path.join(ROOT, rel))) { bad.push(`${icon.src} 不存在`); continue; }
+    const dim = pngSize(rel);
+    if (!dim) { bad.push(`${icon.src} 不是 PNG`); continue; }
+    if (`${dim.w}x${dim.h}` !== icon.sizes) bad.push(`${icon.src} 实际 ${dim.w}x${dim.h}，manifest 声明 ${icon.sizes}`);
+  }
+  if (!icons.some((i) => String(i.purpose || "").includes("maskable"))) {
+    bad.push("缺少 maskable 图标（Android 会把图标裁成缺角的灰底方块）");
+  }
+  if (!manifest.start_url || !manifest.scope) bad.push("manifest 缺 start_url / scope");
+
+  // 分享卡：1200x630 是各平台链接预览的统一比例，歪了会被裁切
+  const og = pngSize("showcase/og.png");
+  if (!og) bad.push("showcase/og.png 不是有效 PNG");
+  else if (og.w !== 1200 || og.h !== 630) bad.push(`showcase/og.png 是 ${og.w}x${og.h}，应为 1200x630`);
+
+  if (bad.length) fail(`图标族 / manifest 不自洽：${bad.join("; ")}`);
+  else pass(`图标族自洽（manifest ${icons.length} 个图标 + og ${og.w}x${og.h}）`);
+}
+
 /* 3. JSON 可解析 + JS 语法 ------------------------------------------------- */
 {
   const jsonFiles = [
     "tokens/tokens.json",
+    "showcase/manifest.webmanifest",
     ...fs.readdirSync(path.join(ROOT, "locales")).filter((f) => f.endsWith(".json")).map((f) => `locales/${f}`),
     "package.json",
   ];
@@ -112,11 +156,20 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
       [/absolute_redirect\s+off\s*;/, "absolute_redirect off（否则 302 会带内网端口 8088）"],
       [/root\s+\/usr\/share\/nginx\/html\/ui\s*;/, "root /usr/share/nginx/html/ui"],
       [/location\s+=\s+\/\.build-info/, "/.build-info 溯源入口"],
+      [/location\s+=\s+\/favicon\.ico[\s\S]{0,200}?return\s+301\s+\/showcase\/favicon\.ico/, "/favicon.ico 兜底到 /showcase/favicon.ico"],
+      [/location\s+=\s+\/showcase\/manifest\.webmanifest\s*\{[^}]*default_type\s+application\/manifest\+json/, "manifest 显式声明 application/manifest+json"],
       [/try_files\s+\$uri\s+\$uri\/\s+=404\s*;/, "静态站不做 SPA 兜底（=404）"],
     ];
     const broken = rules.filter(([re]) => !re.test(conf)).map(([, label]) => label);
     if (broken.length) fail(`${confPath} 关键约定被改动：${broken.join("; ")}`);
-    else pass(`${confPath} 关键约定完整（6 条）`);
+    else pass(`${confPath} 关键约定完整（${rules.length} 条）`);
+
+    // 反向门禁：server 里出现 types { } 会整块替换 http 层的 MIME 表，
+    // css/js/json 会一起被打成 application/octet-stream —— 这个改法必须拦住。
+    // 先剥掉注释再判，别被「不要写 types { }」这类说明文字误伤。
+    const confCode = conf.replace(/#[^\n]*/g, "");
+    if (/\btypes\s*\{/.test(confCode)) fail(`${confPath} 出现了 types { }：会替换 http 层 MIME 表，所有静态资源类型都会错`);
+    else pass(`${confPath} 没有 types { } 覆盖全局 MIME`);
   }
 }
 

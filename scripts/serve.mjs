@@ -13,8 +13,10 @@ const MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".ico": "image/x-icon",
   ".woff2": "font/woff2",
 };
 
@@ -24,6 +26,13 @@ const server = http.createServer((req, res) => {
 
   if (urlPath === "/" || urlPath === "/showcase") {
     res.writeHead(302, { Location: "/showcase/" + query });
+    res.end();
+    return;
+  }
+
+  // 与线上 vhost 同一口径：根路径的 /favicon.ico 是探测请求，不是缺文件
+  if (urlPath === "/favicon.ico") {
+    res.writeHead(301, { Location: "/showcase/favicon.ico" });
     res.end();
     return;
   }

@@ -163,6 +163,21 @@ foreach ($path in @("/showcase/", "/css/xui.css", "/js/xui.js", "/locales/zh-CN.
   if ($code -ne "200") { throw "公网 $path 不是 200：$code" }
 }
 
+# 图标族：文件在 ≠ 生效。根 /favicon.ico 靠 vhost 跳转，manifest 靠 default_type。
+foreach ($path in @("/showcase/favicon.ico", "/showcase/og.png", "/showcase/apple-touch-icon.png")) {
+  $code = (& curl.exe -sS -o NUL -w "%{http_code}" --max-time 20 "https://$Domain$path`?cb=$stamp")
+  Write-Host ("  public {0} -> {1}" -f $path, $code)
+  if ($code -ne "200") { throw "公网 $path 不是 200：$code" }
+}
+
+$faviconRedirect = (& curl.exe -sS -o NUL -w "%{http_code} %{redirect_url}" --max-time 20 "https://$Domain/favicon.ico`?cb=$stamp")
+Write-Host ("  public /favicon.ico -> {0}" -f $faviconRedirect)
+if ($faviconRedirect -notmatch '^(301|302)\s') { throw "公网 /favicon.ico 未重定向：$faviconRedirect" }
+
+$manifestType = (& curl.exe -sS -o NUL -w "%{content_type}" --max-time 20 "https://$Domain/showcase/manifest.webmanifest`?cb=$stamp")
+Write-Host ("  public manifest content-type -> {0}" -f $manifestType)
+if ($manifestType -notmatch '^application/manifest\+json') { throw "manifest 的 Content-Type 不对（浏览器会拒收）：$manifestType" }
+
 # 溯源必须指向这次发的版本；CDN/边缘可能短暂滞后，重试几次
 $expected = "$commit$dirty"
 $served = ""

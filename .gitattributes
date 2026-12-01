@@ -8,8 +8,10 @@
 *.mjs   text eol=lf
 *.yml   text eol=lf
 *.json  text eol=lf
+*.webmanifest text eol=lf
 
-# 图片/图标保持二进制
+# 图片/图标保持二进制（ICO 不加这一条会被 text=auto 当成文本做换行归一，直接坏文件）
 *.png   binary
 *.jpg   binary
+*.ico   binary
 *.svg   text eol=lf

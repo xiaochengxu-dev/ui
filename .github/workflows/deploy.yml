@@ -168,6 +168,29 @@ jobs:
             [ "$got" = "200" ] || { echo "::error::$path 应返回 200，实际 $got"; fail=1; }
           done
 
+          # 3b) 图标族：文件在 ≠ 生效。根 /favicon.ico 靠 vhost 跳转，
+          #     manifest 靠 default_type，两条都单独断言。
+          for path in /showcase/favicon.ico /showcase/og.png /showcase/apple-touch-icon.png /showcase/icon-512.png; do
+            got="$(curl -sS -o /dev/null -m 25 -w '%{http_code}' "$SITE_URL$path?$CB" || true)"
+            echo "GET $path -> $got"
+            [ "$got" = "200" ] || { echo "::error::$path 应返回 200，实际 $got"; fail=1; }
+          done
+
+          line="$(curl -sS -o /dev/null -m 25 -w '%{http_code}|%{redirect_url}' "$SITE_URL/favicon.ico?$CB" || true)"
+          fcode="${line%%|*}"; floc="${line##*|}"
+          echo "GET /favicon.ico   -> $fcode  $floc"
+          case "$fcode" in
+            301|302) ;;
+            *) echo "::error::/favicon.ico 应重定向到 /showcase/favicon.ico，实际 $fcode"; fail=1 ;;
+          esac
+
+          mtype="$(curl -sS -o /dev/null -m 25 -w '%{content_type}' "$SITE_URL/showcase/manifest.webmanifest?$CB" || true)"
+          echo "manifest content-type -> $mtype"
+          case "$mtype" in
+            application/manifest+json*) ;;
+            *) echo "::error::manifest 的 Content-Type 应为 application/manifest+json，实际 ${mtype:-空}"; fail=1 ;;
+          esac
+
           # 4) 线上 .build-info 必须指向本次提交（CDN 可能短暂滞后，重试 12 次 × 2s）
           curl -sS -m 25 "$SITE_URL/locales/zh-CN.json?$CB" | jq -e . > /dev/null \
             || { echo "::error::线上 locales/zh-CN.json 不是合法 JSON"; fail=1; }

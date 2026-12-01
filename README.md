@@ -39,13 +39,26 @@ xiaozhai-dev-ui/
 │   ├── index.html
 │   ├── showcase.css
 │   ├── showcase.js
-│   └── favicon.svg
+│   ├── favicon.svg          # 图标视觉源：其余栅格图标都按这份几何生成
+│   ├── favicon.ico          # 16/32/48 兜底（老客户端 / 书签 / 抓取器）
+│   ├── apple-touch-icon.png # iOS / iPadOS 添加到主屏
+│   ├── icon-192.png · icon-512.png · icon-maskable-512.png
+│   ├── manifest.webmanifest # PWA 安装 / 主屏图标清单
+│   └── og.png               # 1200×630 链接预览卡（og:image / twitter:image）
 ├── deploy/xiaozhai/
 │   └── 90-ui.conf           # ui.xiaozhai.dev 的 nginx vhost（mf01 演示分发层）
 ├── tools/
-│   └── deploy-xiaozhai.ps1  # 发布到 https://ui.xiaozhai.dev（打包 → scp → 原子替换 → reload → 验证）
+│   ├── deploy-xiaozhai.ps1  # 发布到 https://ui.xiaozhai.dev（打包 → scp → 原子替换 → reload → 验证）
+│   └── gen-icons.ps1        # 图标 / 分享卡生成器（GDI+，零依赖）
 └── LICENSE                  # MIT
 ```
+
+> **图标族怎么维护**：`showcase/favicon.svg` 是唯一视觉源，`favicon.ico`、`apple-touch-icon.png`、
+> `icon-192/512.png`、`icon-maskable-512.png`、`og.png` 全部由 `tools/gen-icons.ps1` 按同一套几何
+> （32 网格 / 圆角 7 / X 笔画 3.4 / 强调色 `#FF7A45`）生成 —— 二进制不进「手改」流程。
+>
+> 改图形只改 SVG，再跑 `pwsh -File tools/gen-icons.ps1` 重生成。`npm run ci` 会校验 manifest 里声明的
+> 尺寸和 PNG 实际像素是否一致、maskable 是否存在、`og.png` 是不是 1200×630，改漏一个就红。
 
 ---
 

@@ -196,6 +196,18 @@ for spec in "/:302" "/showcase/:200" "/css/xui.css:200" "/locales/zh-CN.json:200
   check_local "${spec%:*}" "${spec##*:}" || rollback "本机冒烟失败：${spec%:*}"
 done
 
+# 图标族单独断言：这三条最容易「文件在、但没生效」——
+# 根 /favicon.ico 靠 vhost 跳转，manifest 靠 default_type，任何一个漏了都是静默失败。
+for spec in "/favicon.ico:301" "/showcase/favicon.ico:200" "/showcase/og.png:200" "/showcase/apple-touch-icon.png:200"; do
+  check_local "${spec%:*}" "${spec##*:}" || rollback "图标冒烟失败：${spec%:*}"
+done
+
+manifest_type="$(curl -sS -m 8 -o /dev/null -w '%{content_type}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/manifest.webmanifest" 2>/dev/null || true)"
+case "$manifest_type" in
+  application/manifest+json*) info "/showcase/manifest.webmanifest -> $manifest_type" ;;
+  *) rollback "manifest 的 Content-Type 是「${manifest_type:-空}」，浏览器会拒收（检查 vhost 的 default_type）" ;;
+esac
+
 served_commit="$(curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/.build-info" 2>/dev/null | sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p')"
 if [ "$served_commit" != "$COMMIT" ]; then
   rollback ".build-info 对不上：线上返回「${served_commit:-空}」，期望「$COMMIT」"

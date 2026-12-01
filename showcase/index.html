@@ -6,7 +6,29 @@
   <meta name="theme-color" content="#0B0C0E">
   <title>Xiaozhai Dev UI — 通用桌面与 Web 设计系统</title>
   <meta name="description" content="Xiaozhai Dev UI (XUI)：零依赖、零构建的高密度桌面与 Web 设计系统 —— 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
+  <!-- 图标族：SVG 给现代浏览器，ICO 兜底老客户端，PNG 给 iOS / Android 主屏 -->
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <!-- 分享卡：微信 / Slack / Telegram / X 的链接预览。爬虫不解析相对路径，必须绝对 URL -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Xiaozhai Dev UI">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="Xiaozhai Dev UI — 通用桌面与 Web 设计系统">
+  <meta property="og:description" content="零依赖、零构建的高密度桌面与 Web 设计系统：明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
+  <meta property="og:url" content="https://ui.xiaozhai.dev/showcase/">
+  <meta property="og:image" content="https://ui.xiaozhai.dev/showcase/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Xiaozhai Dev UI —— 通用高密度桌面 / Web 设计系统">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Xiaozhai Dev UI — 通用桌面与 Web 设计系统">
+  <meta name="twitter:description" content="零依赖、零构建的高密度桌面与 Web 设计系统：明暗双主题、6 套皮肤、3 档密度、3 档动效、i18n。">
+  <meta name="twitter:image" content="https://ui.xiaozhai.dev/showcase/og.png">
+
   <link rel="stylesheet" href="../css/xui.css">
   <link rel="stylesheet" href="./showcase.css">
 </head>

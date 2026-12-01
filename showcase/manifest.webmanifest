@@ -1,0 +1,35 @@
+{
+  "name": "Xiaozhai Dev UI",
+  "short_name": "XUI",
+  "description": "零依赖、零构建的高密度桌面与 Web 设计系统 — 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n。",
+  "id": "/showcase/",
+  "start_url": "/showcase/",
+  "scope": "/showcase/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0C0E",
+  "theme_color": "#0B0C0E",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "categories": ["design", "developer", "productivity"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
