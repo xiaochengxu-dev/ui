@@ -28,5 +28,6 @@
   "xui.action.upload": "Upload",
   "xui.cmdk.placeholder": "Type a command or search views, skins, themes...",
   "xui.cmdk.empty": "No matching commands",
-  "xui.cmdk.hint": "↑↓ Navigate · Enter Run · Esc Close"
+  "xui.cmdk.hint": "↑↓ Navigate · Enter Run · Esc Close",
+  "xui.build.new": "New build {id} — reloading…"
 }

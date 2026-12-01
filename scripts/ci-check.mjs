@@ -36,6 +36,7 @@ const required = [
   "js/xui.js",
   "js/theme.js",
   "js/i18n.js",
+  "js/build.js",
   "locales/zh-CN.json",
   "locales/en-US.json",
   "tokens/tokens.json",
@@ -245,6 +246,28 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
   const bad = probes.filter(([f, re]) => !re.test(fs.readFileSync(path.join(ROOT, f), "utf8"))).map(([f]) => f);
   if (bad.length) fail(`这些发布入口没有写 .build-info commit 字段：${bad.join(", ")}`);
   else pass(`发布入口都写 .build-info（字段口径：${fields.join(" / ")}）`);
+}
+
+/* 8. 构建号 / 自动刷新链路 ------------------------------------------------ */
+{
+  const html = fs.readFileSync(path.join(ROOT, "showcase", "index.html"), "utf8");
+  const deploy = fs.readFileSync(path.join(ROOT, "tools", "deploy", "deploy.sh"), "utf8");
+  const serve = fs.readFileSync(path.join(ROOT, "scripts", "serve.mjs"), "utf8");
+  const problems = [];
+
+  // 页面：占位符 + 谁消费它。缺一个，页面就永远不知道自己属于哪一版
+  if (!/name="xui-build-id"/.test(html)) problems.push('showcase/index.html 缺少 <meta name="xui-build-id"> 占位符');
+  if (!/<script[^>]+src="\.\.\/js\/build\.js"/.test(html)) problems.push("showcase/index.html 没有引入 js/build.js");
+
+  // 发布：落地时必须把 <commit>@<builtAt> 注入页面，否则构建号永远是 dev
+  if (!/xui-build-id/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有注入页面构建号");
+  if (!/BUILD_ID="\$COMMIT/.test(deploy)) problems.push("tools/deploy/deploy.sh 的构建号口径不是 <commit>@<builtAt>");
+
+  // 本地：serve.mjs 要提供同一个端点，否则改文件不会触发自动刷新
+  if (!/\/\.build-info/.test(serve)) problems.push("scripts/serve.mjs 没有提供 /.build-info");
+
+  if (problems.length) fail(`自动刷新链路不完整：${problems.join("; ")}`);
+  else pass("自动刷新链路完整（页面占位 → deploy.sh 注入 → 页面轮询 /.build-info）");
 }
 
 console.log(`\nSummary: ${checks - errors}/${checks} checks passed.`);

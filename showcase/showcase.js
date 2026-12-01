@@ -23,6 +23,7 @@
     "sc.meta.theme": "主题",
     "sc.meta.accent": "主色",
     "sc.meta.contrast": "对比度",
+    "sc.meta.build": "构建",
     "sc.hero.title": "Xiaozhai Dev UI 系统",
     "sc.hero.sub": "暗色优先 · 高密度桌面质感 · 五维正交（明暗 / 换皮 / 密度 / 动效 / 多语言）· 零外部依赖",
     "sc.btn.toast": "触发 Toast",
@@ -77,6 +78,7 @@
     "sc.meta.theme": "Theme",
     "sc.meta.accent": "Accent",
     "sc.meta.contrast": "Contrast",
+    "sc.meta.build": "Build",
     "sc.hero.title": "Xiaozhai Dev UI System",
     "sc.hero.sub": "Dark-first · High-density desktop craft · 5 orthogonal axes (Theme / Skin / Density / Motion / i18n) · Zero dependencies",
     "sc.btn.toast": "Show Toast",
@@ -661,4 +663,23 @@
   /* Initial Render */
   renderTopControls();
   renderTokenRamp();
+
+  /* ---------- Build-id Badge & Auto-Refresh ----------
+   * 页头的构建号由发布脚本注入（id = <commit>@<builtAt>）；
+   * XUI.build.watch 轮询 /.build-info，发现发布端换了版本就提示并自动刷新。
+   * 本地 `npm run serve` 下是 dev-<hash>，改文件即刷新（间隔也更短）。 */
+  var buildBadge = document.getElementById("status-build");
+  if (buildBadge && XUI.build) {
+    buildBadge.textContent = XUI.build.label;
+    buildBadge.title = XUI.build.isDev ? "dev build（未注入 commit）" : XUI.build.id;
+  }
+  if (XUI.build) {
+    XUI.build.watch({
+      onInfo: function (info) {
+        if (!buildBadge || !info) return;
+        var who = info.deployer ? " · " + info.deployer : "";
+        buildBadge.title = (info.id || XUI.build.id) + who;
+      }
+    });
+  }
 })();

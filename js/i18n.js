@@ -48,7 +48,8 @@
       "xui.action.upload": "上传",
       "xui.cmdk.placeholder": "输入命令或搜索界面、皮肤、模式…",
       "xui.cmdk.empty": "没有匹配的命令",
-      "xui.cmdk.hint": "↑↓ 选择 · Enter 执行 · Esc 关闭"
+      "xui.cmdk.hint": "↑↓ 选择 · Enter 执行 · Esc 关闭",
+      "xui.build.new": "发现新版本 {id}，正在刷新…"
     },
     "en-US": {
       "xui.theme.dark": "Dark",
@@ -80,7 +81,8 @@
       "xui.action.upload": "Upload",
       "xui.cmdk.placeholder": "Type a command or search views, skins, themes...",
       "xui.cmdk.empty": "No matching commands",
-      "xui.cmdk.hint": "↑↓ Navigate · Enter Run · Esc Close"
+      "xui.cmdk.hint": "↑↓ Navigate · Enter Run · Esc Close",
+      "xui.build.new": "New build {id} — reloading…"
     }
   };
 

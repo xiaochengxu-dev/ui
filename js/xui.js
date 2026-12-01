@@ -6,6 +6,7 @@
  *   <script src="js/icons.js"></script>
  *   <script src="js/components.js"></script>
  *   <script src="js/xui.js"></script>
+ *   <script src="js/build.js"></script>   // 可选：构建号 & 自动刷新
  * ========================================================================== */
 (function (root) {
   "use strict";

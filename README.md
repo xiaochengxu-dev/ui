@@ -28,7 +28,8 @@ xiaozhai-dev-ui/
 │   ├── i18n.js              # 多语言引擎（zh-CN / en-US、插值、DOM 绑定、RTL、字节/时长/时间码格式化）
 │   ├── icons.js             # 50+ 零外链内联 SVG 图标集
 │   ├── components.js        # Toast / Dialog(焦点陷阱) / Drawer / ContextMenu / CommandPalette(Ctrl+K) / SplitPane / VirtualList
-│   └── xui.js               # 统一入口 window.XUI
+│   ├── xui.js               # 统一入口 window.XUI
+│   └── build.js             # 构建号 & 自动刷新（轮询 .build-info，发布后页面自己刷新）
 ├── locales/
 │   ├── zh-CN.json
 │   └── en-US.json
@@ -127,6 +128,10 @@ XUI.i18n.formatTimecode(124.5, 30);      // "00:02:04:15"
 XUI.ui.toast("保存成功", { type: "success", actionLabel: "撤销", onAction: () => {} });
 XUI.ui.confirm({ title: "删除文件", message: "确认永久删除？", danger: true });
 XUI.ui.commandPalette({ commands: [{ label: "切换白天/黑夜", shortcut: "T", action: () => XUI.theme.toggleMode() }] });
+
+// 构建号 & 自动刷新（可选；页面里带 <meta name="xui-build-id"> 时生效）
+XUI.build.id;                            // "cece290@2026-12-01T03:30:00Z"
+XUI.build.watch({ interval: 30000 });    // 轮询 ../.build-info，发布端换版本就自动刷新
 ```
 
 ### URL 深链参数（适合多窗口 / WebView2 启动参数）
@@ -204,6 +209,28 @@ GitHub push
 `.github/workflows/ci.yml` 仍在每次推送 / PR 上跑门禁（纯校验、不部署），
 作用是让「这次提交能不能发」在 PR 页面上就能看到，不用等部署作业。
 
+### 构建号：发布后页面自动刷新
+
+纯静态站没有内容哈希文件名，发布后用户手里那份 HTML 可能还是旧的，不 F5 就看不到新版本。
+所以页面自带一个构建号，轮询发布端发现版本变了就自己刷新：
+
+- **口径**：`id = <commit>@<builtAt>`，与 `/.build-info` 里的字段同源
+  （例：`cece290@2026-12-01T03:30:00Z`；本地 `-dirty` 发布就是 `cece290-dirty@...`）。
+- **注入**：`tools/deploy/deploy.sh` 落地时把 `showcase/index.html` 里的
+  `<meta name="xui-build-id">` 改成本次 id，并断言线上页面里的 id 与 `.build-info` 一致——
+  注入没落地就整体回滚，不会留下「页面永远不刷新」的静默故障。
+- **轮询**：`js/build.js` 每 30s 请求一次 `/.build-info`（`no-store` + `cb=` 绕缓存），
+  发现 id 变了就提示「发现新版本 …」再自动刷新；页面不可见 / 离线时不轮询，
+  回到前台或恢复网络立刻补一次检查。
+- **防刷新风暴**：同一个 id 60s 内只刷新一次；若刚为某版本刷新过、页面却仍带旧 id
+  （注入失败或 CDN 还缓存着旧 HTML），直接停手，不把浏览器刷成风车。
+- **本地**：`npm run serve` 用站点文件的 mtime 派生 `dev-<hash>`（3s 轮询），
+  改一行 `css/`、`js/`、`showcase/` 文件，页面就自己刷新，不用手点 F5。
+
+要关掉自动刷新：删掉 `showcase/index.html` 里的 `<script src="../js/build.js"></script>`
+（或调用 `XUI.build.watch({ enabled: false })`）；没有构建号时只做「基线比对」——
+只认打开页面之后发生的变化，不会平白刷新。
+
 ### 手动发布 / 演练 / 回滚
 
 ```powershell
@@ -273,7 +300,7 @@ sudo systemctl restart webhookd
 | 自动发布 | 私有仓 `xiaozhai-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
 | 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
 | 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
-| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery |
+| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |
 | 缓存 | 全站 `no-cache`（文件名无内容哈希，发布即覆盖） |
 | `SSH` 入口 | 内网 `ssh mf01`（WireGuard `10.13.13.4`）· 公网 `ssh mf01-frp`（`190.92.241.251:22023`） |
 
