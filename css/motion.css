@@ -113,6 +113,13 @@
   100% { transform: translateX(220%) scaleX(0.35); }
 }
 
+/* Toast lifetime meter: drains a composited bar (transform only) so the auto-dismiss
+ * countdown stays visible and can be paused on hover without repainting. */
+@keyframes xui-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 /* Reusable Animation Utility Classes
  * Enter uses --d-base; paired exit uses --d-exit and must stay <= enter (R-MOTION-01).
  */

@@ -168,6 +168,7 @@
   --dialog-w-lg: 580px;
   --cmdk-w: 560px;
   --menu-min-w: 208px;
+  --popover-min-w: 180px;
   --toast-max-w: 380px;
 
   --btn-h-sm: 28px;
@@ -198,7 +199,9 @@
   --z-topbar: 20;
   --z-dock: 30;
   --z-drawer: 40;
+  --z-popover: 45;
   --z-menu: 50;
+  --z-drag: 55;
   --z-dialog: 60;
   --z-cmdk: 65;
   --z-toast: 70;

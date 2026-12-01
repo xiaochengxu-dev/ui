@@ -1394,6 +1394,8 @@
 }
 
 .xui-toast {
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   max-width: var(--toast-max-w);
   padding: var(--s-2-5) var(--s-3-5);
@@ -1420,6 +1422,38 @@
   flex: 1;
   min-width: 0;
 }
+
+.xui-toast-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.xui-toast.is-success .xui-toast-icon { color: var(--success); }
+.xui-toast.is-warn .xui-toast-icon { color: var(--warn); }
+.xui-toast.is-error .xui-toast-icon { color: var(--danger); }
+.xui-toast.is-info .xui-toast-icon { color: var(--info); }
+
+/* Lifetime meter: a composited bar that drains via transform; JS sets the duration
+ * inline and pauses it (animation-play-state) while the pointer rests on the toast. */
+.xui-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.4;
+  transform-origin: left center;
+  animation: xui-toast-countdown var(--d-slow) linear forwards;
+  pointer-events: none;
+}
+
+.xui-toast.is-success .xui-toast-progress { background: var(--success); }
+.xui-toast.is-warn .xui-toast-progress { background: var(--warn); }
+.xui-toast.is-error .xui-toast-progress { background: var(--danger); }
+.xui-toast.is-info .xui-toast-progress { background: var(--info); }
 
 /* ---------- 19. Tooltip ----------
  * XUI.ui.initTooltips() upgrades every [data-tooltip] host to a single floating
@@ -1547,4 +1581,487 @@ html.xui-tooltip-js [data-tooltip]:hover::after {
   height: 14px;
   border-radius: var(--r-pill);
   display: block;
+}
+
+/* ---------- 22. Popover (Anchored Floating Panel) ----------
+ * XUI.ui.popover(anchor, opts) floats a single .xui-popover node next to its
+ * trigger: viewport clamped, transform-origin anchored to the growth edge, and
+ * an interruptible leave driven by the shared afterTransition() helper.
+ */
+.xui-popover {
+  position: fixed;
+  min-width: var(--popover-min-w);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-menu);
+  color: var(--text-1);
+  z-index: var(--z-popover);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform-origin: top left;
+  transform: translateY(calc(-4px * var(--motion-scale))) scale(0.97);
+  transition:
+    opacity var(--d-exit) var(--ease-out),
+    transform var(--d-exit) var(--ease-out),
+    visibility 0s linear var(--d-exit);
+}
+
+.xui-popover.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    transform var(--d-base) var(--ease-out),
+    visibility 0s linear 0s;
+}
+
+.xui-popover-title {
+  font-size: var(--t-small-size);
+  font-weight: var(--t-weight-semibold);
+  color: var(--text-1);
+  margin-bottom: var(--s-2);
+}
+
+.xui-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  color: var(--text-2);
+  font-size: var(--t-caption-size);
+  line-height: 1.6;
+}
+
+.xui-popover-foot {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+  margin-top: var(--s-3);
+}
+
+/* ---------- 23. Accordion (grid-template-rows fold, single-open optional) ---------- */
+.xui-accordion {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--bg-elev-1);
+}
+
+.xui-accordion-item + .xui-accordion-item {
+  border-top: 1px solid var(--line);
+}
+
+.xui-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-2-5) var(--s-3);
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--t-small-size);
+  font-weight: var(--t-weight-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--d-fast) var(--ease);
+}
+
+.xui-accordion-head:hover {
+  background: var(--bg-elev-2);
+}
+
+.xui-accordion-chevron {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-3);
+  transition: transform var(--d-switch) var(--ease-out);
+}
+
+.xui-accordion-item.is-open .xui-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+/* Folded with a composited grid track (0fr -> 1fr) instead of a guessed max-height. */
+.xui-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--d-base) var(--ease-out);
+}
+
+.xui-accordion-item.is-open .xui-accordion-panel {
+  grid-template-rows: 1fr;
+}
+
+.xui-accordion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.xui-accordion-body {
+  padding: var(--s-0) var(--s-3) var(--s-3);
+  color: var(--text-2);
+  font-size: var(--t-caption-size);
+  line-height: 1.65;
+}
+
+/* ---------- 24. Combobox (filterable input + floating listbox) ---------- */
+.xui-combobox {
+  position: relative;
+}
+
+.xui-combobox-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + var(--s-1));
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-1);
+  border-radius: var(--r-md);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-menu);
+  z-index: var(--z-popover);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(calc(-4px * var(--motion-scale))) scale(0.98);
+  transform-origin: top center;
+  transition:
+    opacity var(--d-exit) var(--ease-out),
+    transform var(--d-exit) var(--ease-out),
+    visibility 0s linear var(--d-exit);
+}
+
+.xui-combobox.is-open .xui-combobox-list {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    transform var(--d-base) var(--ease-out),
+    visibility 0s linear 0s;
+}
+
+.xui-combobox-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-1-5) var(--s-2-5);
+  border-radius: var(--r-sm);
+  color: var(--text-1);
+  font-size: var(--t-small-size);
+  cursor: pointer;
+}
+
+.xui-combobox-opt.is-hidden {
+  display: none;
+}
+
+.xui-combobox-opt.is-focused,
+.xui-combobox-opt:hover {
+  background: var(--bg-elev-3);
+}
+
+.xui-combobox-opt.is-selected {
+  color: var(--accent);
+}
+
+.xui-combobox-opt-meta {
+  flex: none;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-micro-size);
+}
+
+/* ---------- 25. Scrubbable Number (drag / keys / dblclick to edit) ---------- */
+.xui-scrub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: var(--bg-elev-2);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--t-caption-size);
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+  transition: background var(--d-fast) var(--ease), border-color var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+
+.xui-scrub:hover {
+  background: var(--bg-elev-3);
+}
+
+.xui-scrub.is-scrubbing {
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+  color: var(--accent);
+}
+
+.xui-scrub:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.xui-scrub-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+
+/* ---------- 26. Hold to Confirm (press-and-hold progress) ---------- */
+.xui-hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.xui-hold-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: currentColor;
+  opacity: 0.2;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.xui-hold > *:not(.xui-hold-fill) {
+  position: relative;
+  z-index: 1;
+}
+
+.xui-hold.is-complete {
+  border-color: var(--success);
+}
+
+/* ---------- 27. Drag Sortable ----------
+ * Pointer reordering. The dragged row is lifted out of flow (position: fixed)
+ * while a placeholder holds its slot; siblings re-settle with a FLIP transform,
+ * so layout never repaints — only transform does (see initSortables).
+ */
+.xui-sortable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.xui-sortable-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-elev-1);
+  color: var(--text-1);
+  font-size: var(--t-small-size);
+  touch-action: none;
+}
+
+.xui-sortable-item:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.xui-sortable-item.is-dragging {
+  z-index: var(--z-drag);
+  cursor: grabbing;
+  background: var(--bg-elev-2);
+  border-color: var(--accent-ring);
+  box-shadow: var(--shadow-menu);
+}
+
+.xui-sortable-placeholder {
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line-strong);
+  background: var(--accent-soft);
+}
+
+.xui-sort-grip {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-3);
+  cursor: grab;
+}
+
+/* ---------- 28. Swipe to Dismiss (momentum) ----------
+ * The surface slides over a static action strip; past the threshold — or on a
+ * fast fling — it commits and leaves, otherwise it springs back. Only transform
+ * and opacity animate (see initSwipeables).
+ */
+.xui-swipe-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+}
+
+.xui-swipe-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  padding: 0 var(--s-4);
+  background: var(--danger);
+  color: var(--text-pure);
+  font-size: var(--t-small-size);
+  font-weight: var(--t-weight-medium);
+  pointer-events: none;
+}
+
+.xui-swipe-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-elev-1);
+  color: var(--text-1);
+  font-size: var(--t-small-size);
+  touch-action: pan-y;
+  user-select: none;
+  will-change: transform;
+}
+
+.xui-swipe-item:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring-w));
+}
+
+/* ---------- 29. Color Picker (popover-embedded HSV) ---------- */
+.xui-cpk {
+  width: 224px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2-5);
+}
+
+.xui-cpk-sv {
+  position: relative;
+  height: 132px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.xui-cpk-thumb {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--text-pure);
+  box-shadow: var(--shadow-sm);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.xui-cpk-hue {
+  position: relative;
+  height: 12px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.xui-cpk-hue-thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--text-pure);
+  box-shadow: var(--shadow-sm);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.xui-cpk-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.xui-cpk-preview {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+}
+
+.xui-cpk-hex {
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-elev-1);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--t-caption-size);
+  text-transform: uppercase;
+}
+
+.xui-cpk-hex:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+  border-color: var(--accent-ring);
+}
+
+.xui-cpk-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1-5);
+}
+
+.xui-cpk-preset {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: transform var(--d-fast) var(--ease);
+}
+
+.xui-cpk-preset:hover {
+  transform: scale(1.12);
+}
+
+.xui-cpk-preset:focus-visible {
+  outline: var(--focus-ring-w) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
 }

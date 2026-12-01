@@ -39,6 +39,19 @@
     });
   }
 
+  /* ---------- Pointer Capture Guards ----------
+   * set/releasePointerCapture throw when the pointer id is no longer active
+   * (fast release, synthetic events, some WebView2 cases). Capture is an
+   * optimization, never a requirement, so failures must not abort the handler.
+   */
+  function capturePointer(node, id) {
+    try { if (node.setPointerCapture) node.setPointerCapture(id); } catch (e) { /* non-fatal */ }
+  }
+
+  function releasePointer(node, id) {
+    try { if (node.releasePointerCapture) node.releasePointerCapture(id); } catch (e) { /* non-fatal */ }
+  }
+
   /* ---------- Shared Motion Helpers ----------
    * Overlays stay mounted while their leave transition plays, so exits are
    * interruptible and never snap. Timings are read from computed style, which
@@ -98,11 +111,27 @@
     var stack = ensureToastStack();
     var node = el("div", "xui-toast" + (o.type ? " is-" + o.type : ""));
     node.setAttribute("role", "status");
+
+    var TYPE_ICONS = { success: "check", warn: "warn", error: "warn", info: "info" };
+    if (o.type && TYPE_ICONS[o.type]) {
+      var ic = el("span", "xui-toast-icon");
+      ic.innerHTML = icon(TYPE_ICONS[o.type], 16);
+      node.appendChild(ic);
+    }
+
     node.appendChild(el("span", "xui-toast-msg", message));
 
     var duration = o.duration || 3200;
     var closed = false;
     var timer = null;
+    var startedAt = Date.now();
+    var remaining = duration;
+
+    /* Lifetime meter: a composited bar drained by CSS; the duration is set here so
+     * it matches the auto-dismiss timing, and hover freezes both in lockstep. */
+    var bar = el("span", "xui-toast-progress");
+    bar.setAttribute("aria-hidden", "true");
+    bar.style.animationDuration = duration + "ms";
 
     function dismiss() {
       if (closed) return;
@@ -116,6 +145,8 @@
 
     function arm(delay) {
       if (timer) clearTimeout(timer);
+      startedAt = Date.now();
+      remaining = delay;
       timer = setTimeout(dismiss, delay);
     }
 
@@ -129,14 +160,24 @@
       node.appendChild(btn);
     }
 
-    /* Pause the countdown while the pointer rests on the toast so it can be read. */
+    /* Pause the countdown and its meter while the pointer rests on the toast. */
     node.addEventListener("mouseenter", function () {
-      if (timer) { clearTimeout(timer); timer = null; }
+      if (timer) {
+        remaining -= (Date.now() - startedAt);
+        if (remaining < 0) remaining = 0;
+        clearTimeout(timer);
+        timer = null;
+      }
+      bar.style.animationPlayState = "paused";
     });
     node.addEventListener("mouseleave", function () {
-      if (!closed && !timer) arm(duration);
+      if (!closed && !timer) {
+        arm(remaining);
+        bar.style.animationPlayState = "running";
+      }
     });
 
+    node.appendChild(bar);
     arm(duration);
     stack.appendChild(node);
     return { dismiss: dismiss };
@@ -851,14 +892,6 @@
     window.addEventListener("blur", hideTooltip);
   }
 
-  function initAll(scope) {
-    initTabs(scope);
-    initTrees(scope);
-    initSplits(scope);
-    initIndicators(scope);
-    initTooltips();
-  }
-
   /* ---------- Resizable Split Panes ---------- */
   function initSplits(scope) {
     (scope || document).querySelectorAll(".xui-split").forEach(function (split) {
@@ -948,12 +981,907 @@
     };
   }
 
+  /* ========================================================================
+   * 10. Popover (Anchored Floating Panel)
+   *     One shared fixed node: viewport clamped, transform-origin anchored to
+   *     the edge it grew from, and an interruptible leave via afterTransition().
+   * ======================================================================== */
+  var popoverEl = null;
+  var popoverExit = null;
+  var popoverState = { anchor: null, opts: null, onClose: null };
+
+  function closePopover(immediate) {
+    if (!popoverEl) return;
+    var node = popoverEl;
+    node.classList.remove("is-open");
+    popoverState.anchor = null;
+    popoverState.opts = null;
+    document.removeEventListener("mousedown", onPopoverOutside, true);
+    document.removeEventListener("keydown", onPopoverKeydown, true);
+    window.removeEventListener("resize", onPopoverReflow);
+    window.removeEventListener("scroll", onPopoverReflow, true);
+
+    if (popoverExit) { popoverExit.cancel(); popoverExit = null; }
+    if (immediate === true) {
+      node.innerHTML = "";
+    } else {
+      var handle = afterTransition(node, function () {
+        node.innerHTML = "";
+        if (popoverExit && popoverExit.node === node) popoverExit = null;
+      });
+      popoverExit = { node: node, cancel: handle.cancel };
+    }
+
+    if (typeof popoverState.onClose === "function") {
+      var cb = popoverState.onClose;
+      popoverState.onClose = null;
+      cb();
+    }
+  }
+
+  function onPopoverOutside(ev) {
+    if (!popoverEl || popoverEl.contains(ev.target)) return;
+    // A press on the anchor is left to the trigger's own toggle handler.
+    if (popoverState.anchor && popoverState.anchor.contains(ev.target)) return;
+    closePopover();
+  }
+
+  function onPopoverKeydown(ev) {
+    if (ev.key === "Escape") { ev.preventDefault(); closePopover(); }
+  }
+
+  function onPopoverReflow() {
+    if (popoverEl && popoverState.anchor) positionPopover(popoverState.anchor, popoverState.opts || {});
+  }
+
+  function positionPopover(anchor, o) {
+    var node = popoverEl;
+    var ar = anchor.getBoundingClientRect();
+    var w = node.offsetWidth;
+    var h = node.offsetHeight;
+    var gap = o.offset != null ? o.offset : 6;
+    var margin = 8;
+
+    var side = o.side;
+    if (side !== "top" && side !== "bottom" && side !== "left" && side !== "right") {
+      side = (ar.bottom + gap + h <= window.innerHeight - margin || ar.top - gap - h < margin) ? "bottom" : "top";
+    }
+
+    var align = o.align === "center" || o.align === "end" ? o.align : "start";
+    var x, y, origin;
+
+    if (side === "left" || side === "right") {
+      x = side === "left" ? ar.left - gap - w : ar.right + gap;
+      y = ar.top + ar.height / 2 - h / 2;
+      origin = side === "left" ? "100% 50%" : "0 50%";
+    } else {
+      if (align === "center") x = ar.left + ar.width / 2 - w / 2;
+      else if (align === "end") x = ar.right - w;
+      else x = ar.left;
+      y = side === "top" ? ar.top - gap - h : ar.bottom + gap;
+      origin = (align === "end" ? "100%" : align === "center" ? "50%" : "0") + (side === "top" ? " 100%" : " 0");
+    }
+
+    node.setAttribute("data-side", side);
+    node.style.transformOrigin = origin;
+    node.style.left = Math.round(Math.max(margin, Math.min(x, window.innerWidth - w - margin))) + "px";
+    node.style.top = Math.round(Math.max(margin, Math.min(y, window.innerHeight - h - margin))) + "px";
+  }
+
+  function popover(anchor, opts) {
+    if (!anchor) return null;
+    var o = opts || {};
+
+    // Clicking the same anchor again toggles the popover shut.
+    if (popoverEl && popoverState.anchor === anchor && popoverEl.classList.contains("is-open")) {
+      closePopover();
+      return null;
+    }
+
+    closePopover(true);
+    if (!popoverEl) {
+      popoverEl = el("div", "xui-popover");
+      popoverEl.setAttribute("role", "dialog");
+      document.body.appendChild(popoverEl);
+    }
+
+    popoverEl.className = "xui-popover" + (o.className ? " " + o.className : "");
+    popoverEl.style.width = o.width ? (typeof o.width === "number" ? o.width + "px" : o.width) : "";
+
+    var content = o.content;
+    popoverEl.innerHTML = "";
+    if (typeof content === "string") popoverEl.innerHTML = content;
+    else if (content instanceof HTMLElement) popoverEl.appendChild(content);
+
+    popoverState.anchor = anchor;
+    popoverState.opts = o;
+    popoverState.onClose = o.onClose || null;
+
+    // positionPopover() reads offsetWidth, which also commits the pre-open transform.
+    positionPopover(anchor, o);
+    void popoverEl.offsetWidth;
+    popoverEl.classList.add("is-open");
+
+    if (o.dismissible !== false) {
+      setTimeout(function () {
+        document.addEventListener("mousedown", onPopoverOutside, true);
+        document.addEventListener("keydown", onPopoverKeydown, true);
+      }, 0);
+    }
+    window.addEventListener("resize", onPopoverReflow);
+    window.addEventListener("scroll", onPopoverReflow, true);
+
+    if (o.autofocus !== false) {
+      var focusList = getFocusables(popoverEl);
+      if (focusList.length) focusList[0].focus();
+    }
+
+    return { close: closePopover, element: popoverEl };
+  }
+
+  /* ========================================================================
+   * 11. Accordion (composited grid-template-rows fold, optional single-open)
+   * ======================================================================== */
+  function initAccordions(scope) {
+    (scope || document).querySelectorAll(".xui-accordion").forEach(function (acc) {
+      if (acc._xuiAccBound) return;
+      acc._xuiAccBound = true;
+      var single = acc.hasAttribute("data-single");
+
+      /* Wrap each panel's content in a clipped track so CSS can tween 0fr -> 1fr. */
+      acc.querySelectorAll(".xui-accordion-panel").forEach(function (panel) {
+        if (panel.querySelector(":scope > .xui-accordion-inner")) return;
+        var inner = el("div", "xui-accordion-inner");
+        while (panel.firstChild) inner.appendChild(panel.firstChild);
+        panel.appendChild(inner);
+      });
+
+      acc.addEventListener("click", function (ev) {
+        var head = ev.target.closest && ev.target.closest(".xui-accordion-head");
+        if (!head || !acc.contains(head)) return;
+        var item = head.closest(".xui-accordion-item");
+        if (!item) return;
+        var open = !item.classList.contains("is-open");
+
+        if (single && open) {
+          acc.querySelectorAll(".xui-accordion-item.is-open").forEach(function (other) {
+            if (other === item) return;
+            other.classList.remove("is-open");
+            var otherHead = other.querySelector(".xui-accordion-head");
+            if (otherHead) otherHead.setAttribute("aria-expanded", "false");
+          });
+        }
+
+        item.classList.toggle("is-open", open);
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    });
+  }
+
+  /* ========================================================================
+   * 12. Combobox (filterable input + floating listbox, keyboard navigable)
+   * ======================================================================== */
+  function comboboxLabel(opt) {
+    var label = opt.querySelector(".xui-combobox-opt-label");
+    return (label || opt).textContent.trim();
+  }
+
+  function initComboboxes(scope) {
+    (scope || document).querySelectorAll(".xui-combobox").forEach(function (cb) {
+      if (cb._xuiCbBound) return;
+      cb._xuiCbBound = true;
+
+      var input = cb.querySelector(".xui-combobox-input") || cb.querySelector("input");
+      var list = cb.querySelector(".xui-combobox-list");
+      if (!input || !list) return;
+
+      var opts = Array.prototype.slice.call(list.querySelectorAll(".xui-combobox-opt"));
+      var visible = opts.slice();
+      var focusIdx = -1;
+
+      input.setAttribute("role", "combobox");
+      input.setAttribute("aria-autocomplete", "list");
+      input.setAttribute("aria-expanded", "false");
+
+      function setFocus() {
+        opts.forEach(function (opt, idx) {
+          opt.classList.toggle("is-focused", idx === focusIdx);
+        });
+      }
+
+      function open() {
+        cb.classList.add("is-open");
+        input.setAttribute("aria-expanded", "true");
+      }
+
+      function close() {
+        cb.classList.remove("is-open");
+        input.setAttribute("aria-expanded", "false");
+        focusIdx = -1;
+        setFocus();
+      }
+
+      function filter() {
+        var q = input.value.trim().toLowerCase();
+        visible = [];
+        opts.forEach(function (opt) {
+          var match = !q || comboboxLabel(opt).toLowerCase().indexOf(q) >= 0;
+          opt.classList.toggle("is-hidden", !match);
+          if (match) visible.push(opt);
+        });
+        focusIdx = visible.length ? 0 : -1;
+        setFocus();
+      }
+
+      function choose(opt) {
+        if (!opt) return;
+        input.value = comboboxLabel(opt);
+        opts.forEach(function (o) { o.classList.toggle("is-selected", o === opt); });
+        cb.dispatchEvent(new CustomEvent("xui:combobox", {
+          bubbles: true,
+          detail: { value: opt.getAttribute("data-value") || input.value, label: input.value }
+        }));
+        close();
+      }
+
+      opts.forEach(function (opt) {
+        opt.setAttribute("role", "option");
+        opt.addEventListener("mousedown", function (ev) {
+          ev.preventDefault(); // keep focus on the input
+          choose(opt);
+        });
+        opt.addEventListener("mouseenter", function () {
+          focusIdx = visible.indexOf(opt);
+          setFocus();
+        });
+      });
+
+      input.addEventListener("focus", function () { open(); filter(); });
+      input.addEventListener("input", function () { open(); filter(); });
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          open();
+          if (!visible.length) return;
+          var dir = ev.key === "ArrowDown" ? 1 : -1;
+          focusIdx = (focusIdx + dir + visible.length) % visible.length;
+          setFocus();
+          if (visible[focusIdx].scrollIntoView) visible[focusIdx].scrollIntoView({ block: "nearest" });
+        } else if (ev.key === "Enter") {
+          if (cb.classList.contains("is-open") && visible[focusIdx]) {
+            ev.preventDefault();
+            choose(visible[focusIdx]);
+          }
+        } else if (ev.key === "Escape") {
+          if (cb.classList.contains("is-open")) { ev.preventDefault(); close(); }
+        }
+      });
+
+      document.addEventListener("pointerdown", function (ev) {
+        if (!cb.contains(ev.target)) close();
+      });
+
+      cb._xuiCombobox = { open: open, close: close, filter: filter };
+    });
+  }
+
+  /* ========================================================================
+   * 13. Scrubbable Number (horizontal drag / arrow keys / dblclick to type)
+   * ======================================================================== */
+  function initScrubbables(scope) {
+    (scope || document).querySelectorAll("[data-xui-scrub]").forEach(function (node) {
+      if (node._xuiScrubBound) return;
+      node._xuiScrubBound = true;
+      node.classList.add("xui-scrub");
+      if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "0");
+      node.setAttribute("role", "spinbutton");
+
+      var min = parseFloat(node.getAttribute("data-min"));
+      var max = parseFloat(node.getAttribute("data-max"));
+      var step = parseFloat(node.getAttribute("data-step"));
+      var unit = node.getAttribute("data-unit") || "";
+      var value = parseFloat(node.getAttribute("data-value"));
+      if (isNaN(min)) min = 0;
+      if (isNaN(max)) max = 100;
+      if (isNaN(step) || step <= 0) step = 1;
+      if (isNaN(value)) value = min;
+
+      var pxPerStep = 3;
+
+      function format(v) {
+        return String(Math.round(v * 100) / 100);
+      }
+
+      function render() {
+        node.setAttribute("aria-valuenow", format(value));
+        node.setAttribute("aria-valuemin", format(min));
+        node.setAttribute("aria-valuemax", format(max));
+        if (!node.classList.contains("is-editing")) node.textContent = format(value) + unit;
+      }
+
+      function setValue(next) {
+        next = Math.max(min, Math.min(max, next));
+        if (next === value) return;
+        value = next;
+        node.setAttribute("data-value", format(value));
+        render();
+        node.dispatchEvent(new CustomEvent("xui:scrub", { bubbles: true, detail: { value: value } }));
+      }
+
+      render();
+
+      node.addEventListener("pointerdown", function (ev) {
+        if (node.classList.contains("is-editing")) return;
+        if (ev.button != null && ev.button !== 0) return;
+        ev.preventDefault();
+        node.focus();
+        node.classList.add("is-scrubbing");
+        var startX = ev.clientX;
+        var startVal = value;
+
+        function onMove(m) {
+          var steps = Math.round((m.clientX - startX) / pxPerStep);
+          setValue(startVal + steps * step * (m.shiftKey ? 10 : 1));
+        }
+        function onUp() {
+          node.classList.remove("is-scrubbing");
+          document.removeEventListener("pointermove", onMove);
+          document.removeEventListener("pointerup", onUp);
+          document.removeEventListener("pointercancel", onUp);
+        }
+        document.addEventListener("pointermove", onMove);
+        document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onUp);
+      });
+
+      node.addEventListener("keydown", function (ev) {
+        var mult = ev.shiftKey ? 10 : 1;
+        if (ev.key === "ArrowRight" || ev.key === "ArrowUp") { ev.preventDefault(); setValue(value + step * mult); }
+        else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") { ev.preventDefault(); setValue(value - step * mult); }
+        else if (ev.key === "Enter" || ev.key === "F2") { ev.preventDefault(); startEdit(); }
+      });
+
+      node.addEventListener("dblclick", function (ev) { ev.preventDefault(); startEdit(); });
+
+      function startEdit() {
+        if (node.classList.contains("is-editing")) return;
+        node.classList.add("is-editing");
+        var input = el("input", "xui-scrub-input");
+        input.type = "text";
+        input.value = format(value);
+        node.textContent = "";
+        node.appendChild(input);
+        input.focus();
+        input.select();
+
+        function commit(apply) {
+          if (!node.classList.contains("is-editing")) return;
+          node.classList.remove("is-editing");
+          if (apply) {
+            var v = parseFloat(input.value);
+            if (!isNaN(v)) setValue(v);
+          }
+          node.textContent = "";
+          render();
+        }
+
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); commit(true); }
+          else if (e.key === "Escape") { e.preventDefault(); commit(false); }
+        });
+        input.addEventListener("blur", function () { commit(true); });
+      }
+    });
+  }
+
+  /* ========================================================================
+   * 14. Hold to Confirm (press-and-hold progress, emitted as "xui:hold")
+   * ======================================================================== */
+  function initHoldToConfirms(scope) {
+    (scope || document).querySelectorAll("[data-xui-hold]").forEach(function (btn) {
+      if (btn._xuiHoldBound) return;
+      btn._xuiHoldBound = true;
+      btn.classList.add("xui-hold");
+
+      var dur = parseInt(btn.getAttribute("data-xui-hold"), 10);
+      if (isNaN(dur) || dur <= 0) dur = 900;
+      var releaseDur = 140;
+
+      var fill = btn.querySelector(".xui-hold-fill");
+      if (!fill) {
+        fill = el("span", "xui-hold-fill");
+        fill.setAttribute("aria-hidden", "true");
+        btn.insertBefore(fill, btn.firstChild);
+      }
+
+      var timer = null;
+      var armed = false;
+
+      function fillTo(scale, ms) {
+        fill.style.transition = "transform " + ms + "ms var(--ease-out)";
+        fill.style.transform = "scaleX(" + scale + ")";
+      }
+
+      function start(ev) {
+        if (ev && ev.button != null && ev.button !== 0) return;
+        if (armed) return;
+        armed = true;
+        clearTimeout(timer);
+        btn.classList.add("is-holding");
+        fill.style.transition = "none";
+        fill.style.transform = "scaleX(0)";
+        void fill.offsetWidth; // commit the reset before re-arming the fill transition
+        fill.style.transition = "transform " + dur + "ms linear";
+        fill.style.transform = "scaleX(1)";
+        timer = setTimeout(complete, dur);
+      }
+
+      function cancel() {
+        if (!armed) return;
+        armed = false;
+        clearTimeout(timer);
+        timer = null;
+        btn.classList.remove("is-holding");
+        fillTo(0, releaseDur);
+      }
+
+      function complete() {
+        armed = false;
+        timer = null;
+        btn.classList.remove("is-holding");
+        btn.classList.add("is-complete");
+        fillTo(0, releaseDur);
+        btn.dispatchEvent(new CustomEvent("xui:hold", {
+          bubbles: true,
+          detail: { value: btn.getAttribute("data-value") }
+        }));
+        setTimeout(function () { btn.classList.remove("is-complete"); }, 520);
+      }
+
+      btn.addEventListener("pointerdown", start);
+      btn.addEventListener("pointerup", cancel);
+      btn.addEventListener("pointerleave", cancel);
+      btn.addEventListener("pointercancel", cancel);
+      btn.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+      btn.addEventListener("keydown", function (ev) {
+        if ((ev.key === " " || ev.key === "Enter") && !ev.repeat) {
+          ev.preventDefault();
+          start(ev);
+        }
+      });
+      btn.addEventListener("keyup", function (ev) {
+        if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); cancel(); }
+      });
+    });
+  }
+
+  /* ========================================================================
+   * 15. Drag Sortable (pointer reorder; siblings re-settle via FLIP transform)
+   * ======================================================================== */
+  function initSortables(scope) {
+    (scope || document).querySelectorAll(".xui-sortable").forEach(function (list) {
+      if (list._xuiSortBound) return;
+      list._xuiSortBound = true;
+
+      list.addEventListener("pointerdown", function (ev) {
+        if (ev.button != null && ev.button !== 0) return;
+        var item = ev.target.closest && ev.target.closest(".xui-sortable-item");
+        if (!item || item.parentNode !== list) return;
+
+        var fromIndex = Array.prototype.indexOf.call(list.children, item);
+        var startX = ev.clientX;
+        var startY = ev.clientY;
+        var rect0 = item.getBoundingClientRect();
+        var placeholder = null;
+        var active = false;
+        var THRESHOLD = 3;
+
+        function siblings() {
+          return Array.prototype.slice.call(list.children).filter(function (n) {
+            return n !== item && n !== placeholder;
+          });
+        }
+
+        function targetIndex(order, y) {
+          for (var i = 0; i < order.length; i++) {
+            var r = order[i].getBoundingClientRect();
+            if (y < r.top + r.height / 2) return i;
+          }
+          return order.length;
+        }
+
+        /* Lift the row out of flow (fixed) and drop a placeholder into its slot. */
+        function begin() {
+          active = true;
+          placeholder = el("div", "xui-sortable-placeholder");
+          placeholder.style.height = rect0.height + "px";
+          list.insertBefore(placeholder, item);
+          item.classList.add("is-dragging");
+          item.style.position = "fixed";
+          item.style.left = rect0.left + "px";
+          item.style.top = rect0.top + "px";
+          item.style.width = rect0.width + "px";
+          item.style.height = rect0.height + "px";
+          item.style.margin = "0";
+          item.style.pointerEvents = "none";
+          item.style.willChange = "transform";
+          item.style.transform = "translate3d(0,0,0)";
+        }
+
+        function onMove(moveEv) {
+          var dy = moveEv.clientY - startY;
+          if (!active) {
+            if (Math.abs(dy) < THRESHOLD && Math.abs(moveEv.clientX - startX) < THRESHOLD) return;
+            begin();
+          }
+          moveEv.preventDefault();
+          item.style.transform = "translate3d(0," + dy + "px,0)";
+
+          var order = siblings();
+          var idx = targetIndex(order, moveEv.clientY);
+          var ref = order[idx] || null;
+
+          var before = order.map(function (n) { return n.getBoundingClientRect(); });
+          if (ref) list.insertBefore(placeholder, ref);
+          else list.appendChild(placeholder);
+          /* FLIP: invert the jump, then play back to zero — transform only. */
+          order.forEach(function (n, i) {
+            var a = n.getBoundingClientRect();
+            var ddx = before[i].left - a.left;
+            var ddy = before[i].top - a.top;
+            if (!ddx && !ddy) return;
+            n.style.transition = "none";
+            n.style.transform = "translate(" + ddx + "px," + ddy + "px)";
+            void n.offsetWidth;
+            n.style.transition = "transform var(--d-base) var(--ease-out)";
+            n.style.transform = "";
+          });
+        }
+
+        function cleanup() {
+          item.style.position = "";
+          item.style.left = "";
+          item.style.top = "";
+          item.style.width = "";
+          item.style.height = "";
+          item.style.margin = "";
+          item.style.pointerEvents = "";
+          item.style.willChange = "";
+          item.style.transform = "";
+          item.style.transition = "";
+          item.classList.remove("is-dragging");
+          if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+        }
+
+        function onUp() {
+          item.removeEventListener("pointermove", onMove);
+          item.removeEventListener("pointerup", onUp);
+          item.removeEventListener("pointercancel", onUp);
+          releasePointer(item, ev.pointerId);
+          if (!active) return;
+
+          var target = placeholder.getBoundingClientRect();
+          var delta = target.top - rect0.top;
+
+          function finish() {
+            if (settled) return;
+            settled = true;
+            item.removeEventListener("transitionend", onEnd);
+            list.insertBefore(item, placeholder);
+            cleanup();
+            var toIndex = Array.prototype.indexOf.call(list.children, item);
+            if (toIndex !== fromIndex) {
+              list.dispatchEvent(new CustomEvent("xui:sort", {
+                bubbles: true,
+                detail: { from: fromIndex, to: toIndex, value: item.getAttribute("data-value") }
+              }));
+            }
+          }
+          function onEnd(e) { if (e.target === item && e.propertyName === "transform") finish(); }
+          var settled = false;
+
+          if (Math.abs(delta) < 0.5) { finish(); return; }
+          item.style.transition = "transform var(--d-base) var(--ease-out)";
+          item.style.transform = "translate3d(0," + delta + "px,0)";
+          item.addEventListener("transitionend", onEnd);
+          setTimeout(finish, 260);
+        }
+
+        item.addEventListener("pointermove", onMove);
+        item.addEventListener("pointerup", onUp);
+        item.addEventListener("pointercancel", onUp);
+        capturePointer(item, ev.pointerId);
+      });
+    });
+  }
+
+  /* ========================================================================
+   * 16. Swipe to Dismiss (threshold drag or momentum fling)
+   * ======================================================================== */
+  function initSwipeables(scope) {
+    (scope || document).querySelectorAll("[data-xui-swipe]").forEach(function (item) {
+      if (item._xuiSwipeBound) return;
+      item._xuiSwipeBound = true;
+
+      var wrap = item.closest(".xui-swipe-wrap");
+      var startX = 0, startY = 0, dx = 0;
+      var dragging = false, axis = null, samples = [];
+
+      function velocity() {
+        if (samples.length < 2) return 0;
+        var a = samples[0], b = samples[samples.length - 1];
+        var dt = b.t - a.t;
+        if (dt <= 0) return 0;
+        return (b.x - a.x) / dt;
+      }
+
+      function springBack() {
+        dragging = false;
+        item.style.transition = "transform var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out)";
+        item.style.transform = "";
+        item.style.opacity = "";
+      }
+
+      function onDown(ev) {
+        if (ev.button != null && ev.button !== 0) return;
+        dragging = true; axis = null; dx = 0;
+        startX = ev.clientX; startY = ev.clientY;
+        samples = [{ t: ev.timeStamp, x: ev.clientX }];
+        item.style.transition = "none";
+        capturePointer(item, ev.pointerId);
+      }
+
+      function onMove(ev) {
+        if (!dragging) return;
+        var mx = ev.clientX - startX;
+        var my = ev.clientY - startY;
+        if (!axis) {
+          if (Math.abs(mx) < 4 && Math.abs(my) < 4) return;
+          axis = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+          if (axis === "y") { dragging = false; return; } // let vertical scroll own the gesture
+        }
+        ev.preventDefault();
+        dx = Math.min(0, mx); // dismiss is leftward only
+        item.style.transform = "translateX(" + dx + "px)";
+        samples.push({ t: ev.timeStamp, x: ev.clientX });
+        if (samples.length > 6) samples.shift();
+      }
+
+      function onUp(ev) {
+        if (!dragging) return;
+        dragging = false;
+        releasePointer(item, ev.pointerId);
+
+        var w = (wrap || item).getBoundingClientRect().width || 1;
+        var v = velocity();
+        var commit = dx < -w * 0.4 || (v < -0.5 && dx < -24);
+        if (!commit) { springBack(); return; }
+
+        item.style.transition = "transform var(--d-exit) var(--ease-in), opacity var(--d-exit) var(--ease-in)";
+        item.style.transform = "translateX(-100%)";
+        item.style.opacity = "0";
+
+        var proceed = item.dispatchEvent(new CustomEvent("xui:swipe", {
+          bubbles: true, cancelable: true,
+          detail: { direction: "left", distance: Math.round(dx), velocity: Math.round(v * 1000) / 1000 }
+        }));
+        if (!proceed) { springBack(); return; } // consumer vetoed: keep the row
+        if (wrap && wrap.parentNode) {
+          afterTransition(item, function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); });
+        }
+      }
+
+      item.addEventListener("pointerdown", onDown);
+      item.addEventListener("pointermove", onMove);
+      item.addEventListener("pointerup", onUp);
+      item.addEventListener("pointercancel", springBack);
+    });
+  }
+
+  /* ========================================================================
+   * 17. Color Picker (HSV panel embedded in the shared popover singleton)
+   * ======================================================================== */
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    var c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+    var r, g, b;
+    if (h < 60) { r = c; g = x; b = 0; }
+    else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; }
+    else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  }
+
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    var h = 0;
+    if (d) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    return [h, max ? d / max : 0, max];
+  }
+
+  function rgbToHex(rgb) {
+    return "#" + rgb.map(function (n) {
+      var s = n.toString(16);
+      return s.length < 2 ? "0" + s : s;
+    }).join("");
+  }
+
+  function parseHex(hex) {
+    hex = String(hex == null ? "" : hex).trim().replace(/^#/, "");
+    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16)
+    ];
+  }
+
+  function colorPicker(anchor, opts) {
+    if (!anchor) return null;
+    var o = opts || {};
+
+    var seed = parseHex(o.value) || parseHex("#FF7A45");
+    var hsv = rgbToHsv(seed[0], seed[1], seed[2]);
+    var presetColors = o.presets || [
+      "#FF7A45", "#4DA3FF", "#3DDC97", "#FFB020", "#FF5C5C", "#A78BFA", "#F2F3F5", "#1C1F25"
+    ];
+
+    var root = el("div", "xui-cpk");
+    var sv = el("div", "xui-cpk-sv");
+    var svThumb = el("div", "xui-cpk-thumb");
+    sv.appendChild(svThumb);
+
+    var hue = el("div", "xui-cpk-hue");
+    var hueThumb = el("div", "xui-cpk-hue-thumb");
+    hue.appendChild(hueThumb);
+
+    var row = el("div", "xui-cpk-row");
+    var preview = el("div", "xui-cpk-preview");
+    var hexInput = el("input", "xui-cpk-hex");
+    hexInput.type = "text";
+    hexInput.spellcheck = false;
+    hexInput.setAttribute("aria-label", "Hex color");
+    row.appendChild(preview);
+    row.appendChild(hexInput);
+
+    var presets = el("div", "xui-cpk-presets");
+    presetColors.forEach(function (c) {
+      var b = el("button", "xui-cpk-preset");
+      b.type = "button";
+      b.style.background = c;
+      b.setAttribute("data-color", c);
+      b.setAttribute("aria-label", c);
+      presets.appendChild(b);
+    });
+
+    root.appendChild(sv);
+    root.appendChild(hue);
+    root.appendChild(row);
+    root.appendChild(presets);
+
+    function hueCss() { return "hsl(" + hsv[0] + ", 100%, 50%)"; }
+
+    function currentHex() { return rgbToHex(hsvToRgb(hsv[0], hsv[1], hsv[2])); }
+
+    function render(silent) {
+      var hex = currentHex();
+      /* SV plane: white -> hue across X, transparent -> black up the Y axis. */
+      sv.style.background =
+        "linear-gradient(to top, rgb(0 0 0), transparent), " +
+        "linear-gradient(to right, rgb(255 255 255), " + hueCss() + ")";
+      svThumb.style.left = (hsv[1] * 100) + "%";
+      svThumb.style.top = ((1 - hsv[2]) * 100) + "%";
+      svThumb.style.background = hex;
+      hueThumb.style.left = (hsv[0] / 360 * 100) + "%";
+      hueThumb.style.background = hueCss();
+      preview.style.background = hex;
+      if (document.activeElement !== hexInput) hexInput.value = hex;
+      if (!silent) {
+        var detail = { hex: hex, rgb: hsvToRgb(hsv[0], hsv[1], hsv[2]), hsv: hsv.slice() };
+        root.dispatchEvent(new CustomEvent("xui:color", { bubbles: true, detail: detail }));
+        if (typeof o.onChange === "function") o.onChange(detail);
+      }
+    }
+
+    function svSet(ev) {
+      var r = sv.getBoundingClientRect();
+      hsv[1] = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      hsv[2] = 1 - Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+      render();
+    }
+    var svDrag = false;
+    sv.addEventListener("pointerdown", function (ev) {
+      svDrag = true;
+      capturePointer(sv, ev.pointerId);
+      svSet(ev);
+      ev.preventDefault();
+    });
+    sv.addEventListener("pointermove", function (ev) { if (svDrag) svSet(ev); });
+    sv.addEventListener("pointerup", function (ev) {
+      svDrag = false;
+      releasePointer(sv, ev.pointerId);
+    });
+
+    function hueSet(ev) {
+      var r = hue.getBoundingClientRect();
+      hsv[0] = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * 360;
+      render();
+    }
+    var hueDrag = false;
+    hue.addEventListener("pointerdown", function (ev) {
+      hueDrag = true;
+      capturePointer(hue, ev.pointerId);
+      hueSet(ev);
+      ev.preventDefault();
+    });
+    hue.addEventListener("pointermove", function (ev) { if (hueDrag) hueSet(ev); });
+    hue.addEventListener("pointerup", function (ev) {
+      hueDrag = false;
+      releasePointer(hue, ev.pointerId);
+    });
+
+    function applyHex() {
+      var rgb = parseHex(hexInput.value);
+      if (!rgb) { hexInput.value = currentHex(); return; }
+      hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      render();
+    }
+    hexInput.addEventListener("change", applyHex);
+    hexInput.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); applyHex(); } });
+
+    presets.addEventListener("click", function (ev) {
+      var b = ev.target.closest && ev.target.closest(".xui-cpk-preset");
+      if (!b) return;
+      var rgb = parseHex(b.getAttribute("data-color"));
+      if (!rgb) return;
+      hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      render();
+    });
+
+    var handle = popover(anchor, {
+      content: root,
+      width: 256,
+      className: "xui-cpk-pop",
+      autofocus: false,
+      onClose: o.onClose
+    });
+    if (!handle) return null;
+    render(true);
+
+    return {
+      close: closePopover,
+      element: root,
+      getColor: function () { return { hex: currentHex(), rgb: hsvToRgb(hsv[0], hsv[1], hsv[2]), hsv: hsv.slice() }; },
+      setColor: function (hex) {
+        var rgb = parseHex(hex);
+        if (!rgb) return;
+        hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+        render(true);
+      }
+    };
+  }
+
   function initAll(scope) {
     initTabs(scope);
     initTrees(scope);
     initSplits(scope);
     initIndicators(scope);
     initTooltips();
+    initAccordions(scope);
+    initComboboxes(scope);
+    initScrubbables(scope);
+    initHoldToConfirms(scope);
+    initSortables(scope);
+    initSwipeables(scope);
   }
 
   XUI.ui = {
@@ -965,6 +1893,8 @@
     closeDrawer: closeDrawer,
     menu: menu,
     closeMenu: closeMenu,
+    popover: popover,
+    closePopover: closePopover,
     commandPalette: commandPalette,
     closeCommandPalette: closeCommandPalette,
     initTabs: initTabs,
@@ -972,6 +1902,13 @@
     initSplits: initSplits,
     initIndicators: initIndicators,
     initTooltips: initTooltips,
+    initAccordions: initAccordions,
+    initComboboxes: initComboboxes,
+    initScrubbables: initScrubbables,
+    initHoldToConfirms: initHoldToConfirms,
+    initSortables: initSortables,
+    initSwipeables: initSwipeables,
+    colorPicker: colorPicker,
     createVirtualList: createVirtualList,
     initAll: initAll
   };

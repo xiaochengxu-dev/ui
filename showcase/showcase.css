@@ -311,6 +311,35 @@
   color: var(--text-pure);
 }
 
+/* ---------- Demo: Interaction Primitives ---------- */
+.sc-stage {
+  margin-top: var(--s-3);
+  height: 88px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line-strong);
+  background: var(--bg-base);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sc-stage-box {
+  width: 54px;
+  height: 32px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-ring);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: var(--t-micro-size);
+  font-weight: var(--t-weight-semibold);
+  will-change: transform;
+}
+
 @media (max-width: 899px) {
   .sc-chat-list {
     width: 196px;

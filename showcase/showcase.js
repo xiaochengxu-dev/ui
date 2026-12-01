@@ -63,7 +63,43 @@
     "sc.drive.colName": "名称",
     "sc.drive.colType": "类型",
     "sc.drive.colSize": "大小",
-    "sc.drive.colModified": "修改时间"
+    "sc.drive.colModified": "修改时间",
+    "sc.sec.primitives": "交互原语与手势",
+    "sc.card.popover": "浮层 Popover",
+    "sc.card.accordion": "手风琴 Accordion",
+    "sc.card.combobox": "组合框 Combobox",
+    "sc.card.scrub": "拖动数值 Scrubbable",
+    "sc.card.hold": "长按确认 Hold to Confirm",
+    "sc.card.toasts": "Toast 变体（含图标与倒计时）",
+    "sc.btn.popover": "打开 Popover",
+    "sc.btn.hold": "按住以重置",
+    "sc.scrub.hint": "水平拖动 / 方向键微调 / 双击输入",
+    "sc.pop.title": "行内说明",
+    "sc.pop.body": "Popover 会自动翻转方向、钳制在视口内，并在退场过渡结束后才卸载——因此进出场都可以被打断。",
+    "sc.pop.pin": "置顶",
+    "sc.pop.got": "知道了",
+    "sc.acc.q1": "零构建，纯脚本加载",
+    "sc.acc.a1": "所有交互都以原生 JS + CSS 令牌实现，可直接用 file:// 打开，无需打包器或框架。",
+    "sc.acc.q2": "可中断的退场生命周期",
+    "sc.acc.a2": "浮层在退场过渡期间保持挂载，待 transitionend 或超时兜底触发后再卸载，避免闪断。",
+    "sc.acc.q3": "合成层动效白名单",
+    "sc.acc.a3": "关键帧只允许 transform / opacity / clip-path；折叠容器改用 grid-template-rows 过渡而非关键帧。",
+    "sc.cb.ph": "搜索字体或命令…",
+    "sc.toast.success": "成功",
+    "sc.toast.warn": "警告",
+    "sc.toast.error": "错误",
+    "sc.toast.info": "信息",
+    "sc.card.sortable": "拖拽排序 Drag Sortable",
+    "sc.card.swipe": "滑动删除 Swipe to Dismiss",
+    "sc.card.colorpicker": "取色器 Color Picker",
+    "sc.btn.colorpicker": "选择颜色",
+    "sc.sort.layers": "图层顺序",
+    "sc.sort.fx": "特效堆栈",
+    "sc.sort.audio": "音轨混合",
+    "sc.sort.export": "导出队列",
+    "sc.swipe.hint": "向左拖动或快速甩动 · xui:swipe",
+    "sc.swipe.action": "删除",
+    "sc.swipe.row": "待处理片段.mp4"
   });
 
   i18n.register("en-US", {
@@ -118,7 +154,43 @@
     "sc.drive.colName": "Name",
     "sc.drive.colType": "Type",
     "sc.drive.colSize": "Size",
-    "sc.drive.colModified": "Modified"
+    "sc.drive.colModified": "Modified",
+    "sc.sec.primitives": "Interaction Primitives & Gestures",
+    "sc.card.popover": "Popover",
+    "sc.card.accordion": "Accordion",
+    "sc.card.combobox": "Combobox",
+    "sc.card.scrub": "Scrubbable Number",
+    "sc.card.hold": "Hold to Confirm",
+    "sc.card.toasts": "Toast Variants (icon + countdown)",
+    "sc.btn.popover": "Open Popover",
+    "sc.btn.hold": "Hold to Reset",
+    "sc.scrub.hint": "Drag horizontally / arrow keys / double-click to type",
+    "sc.pop.title": "Inline Hint",
+    "sc.pop.body": "The popover flips sides, clamps to the viewport and only unmounts after its leave transition settles — so enter and exit both stay interruptible.",
+    "sc.pop.pin": "Pin",
+    "sc.pop.got": "Got it",
+    "sc.acc.q1": "Zero-build classic script loading",
+    "sc.acc.a1": "Every behavior is plain JS + CSS tokens, openable over file:// with no bundler or framework.",
+    "sc.acc.q2": "Interruptible exit lifecycle",
+    "sc.acc.a2": "Overlays stay mounted through their leave transition and unmount on transitionend or a timed fallback, never snapping.",
+    "sc.acc.q3": "Composited motion allowlist",
+    "sc.acc.a3": "Keyframes only touch transform / opacity / clip-path; folds tween grid-template-rows instead.",
+    "sc.cb.ph": "Search fonts or commands...",
+    "sc.toast.success": "Success",
+    "sc.toast.warn": "Warn",
+    "sc.toast.error": "Error",
+    "sc.toast.info": "Info",
+    "sc.card.sortable": "Drag Sortable",
+    "sc.card.swipe": "Swipe to Dismiss",
+    "sc.card.colorpicker": "Color Picker",
+    "sc.btn.colorpicker": "Pick Color",
+    "sc.sort.layers": "Layer Order",
+    "sc.sort.fx": "Effect Stack",
+    "sc.sort.audio": "Audio Mix",
+    "sc.sort.export": "Export Queue",
+    "sc.swipe.hint": "Drag left or fling · xui:swipe",
+    "sc.swipe.action": "Delete",
+    "sc.swipe.row": "clip-pending.mp4"
   });
 
   XUI.init({
@@ -376,6 +448,116 @@
       );
     }
   });
+
+  /* ---------- Interaction Primitives: Popover / Scrub / Hold / Combobox / Toast ---------- */
+  var popoverBtn = document.getElementById("demo-popover");
+  if (popoverBtn) {
+    popoverBtn.addEventListener("click", function () {
+      var p = ui.popover(popoverBtn, {
+        side: "bottom",
+        align: "start",
+        width: 280,
+        content:
+          '<div class="xui-popover-title">' + i18n.t("sc.pop.title") + "</div>" +
+          '<div class="xui-popover-body">' + i18n.t("sc.pop.body") + "</div>" +
+          '<div class="xui-popover-foot">' +
+          '<button type="button" class="xui-btn is-sm is-ghost" data-popover-close>' + i18n.t("sc.pop.got") + "</button>" +
+          '<button type="button" class="xui-btn is-sm is-primary" data-popover-close>' + i18n.t("sc.pop.pin") + "</button>" +
+          "</div>"
+      });
+      if (p) {
+        p.element.querySelectorAll("[data-popover-close]").forEach(function (b) {
+          b.addEventListener("click", function () { ui.closePopover(); });
+        });
+      }
+    });
+  }
+
+  var scrubHost = document.getElementById("demo-scrub");
+  if (scrubHost) {
+    var scrubBox = document.getElementById("demo-scrub-box");
+    var scrubVals = [0, 0, 0];
+    scrubHost.addEventListener("xui:scrub", function (ev) {
+      var idx = Array.prototype.indexOf.call(scrubHost.children, ev.target);
+      if (idx < 0) return;
+      scrubVals[idx] = ev.detail.value;
+      scrubBox.style.transform =
+        "translate(" + scrubVals[0] + "px," + scrubVals[1] + "px) rotate(" + scrubVals[2] + "deg)";
+    });
+  }
+
+  var holdBtn = document.getElementById("demo-hold");
+  if (holdBtn) {
+    holdBtn.addEventListener("xui:hold", function () {
+      ui.toast(i18n.getLocale() === "zh-CN" ? "已重置全部运行时覆盖" : "All runtime overrides reset", { type: "success" });
+    });
+  }
+
+  var comboboxEl = document.getElementById("demo-combobox");
+  if (comboboxEl) {
+    comboboxEl.addEventListener("xui:combobox", function (ev) {
+      ui.toast((i18n.getLocale() === "zh-CN" ? "已选择字体：" : "Font selected: ") + ev.detail.label, { type: "info" });
+    });
+  }
+
+  document.querySelectorAll("[data-toast]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var type = btn.getAttribute("data-toast");
+      var msgs = {
+        success: i18n.getLocale() === "zh-CN" ? "主题偏好已保存并同步" : "Preferences saved & synced",
+        warn: i18n.getLocale() === "zh-CN" ? "检测到未保存的更改" : "Unsaved changes detected",
+        error: i18n.getLocale() === "zh-CN" ? "同步失败，请重试" : "Sync failed, please retry",
+        info: i18n.getLocale() === "zh-CN" ? "正在后台重新索引…" : "Re-indexing in background..."
+      };
+      ui.toast(msgs[type] || type, { type: type });
+    });
+  });
+
+  /* ---------- Gestures: Drag Sortable / Swipe to Dismiss / Color Picker ---------- */
+  var sortableEl = document.getElementById("demo-sortable");
+  if (sortableEl) {
+    sortableEl.addEventListener("xui:sort", function (ev) {
+      var label = ev.detail.value;
+      ui.toast((i18n.getLocale() === "zh-CN" ? "排序更新：" : "Reordered: ") +
+        label + " → #" + (ev.detail.to + 1), { type: "info" });
+    });
+  }
+
+  var swipeWrap = document.getElementById("demo-swipe");
+  if (swipeWrap) {
+    var swipeHost = swipeWrap.parentNode;
+    swipeHost.addEventListener("xui:swipe", function () {
+      ui.toast((i18n.getLocale() === "zh-CN" ? "已移除：" : "Dismissed: ") + i18n.t("sc.swipe.row"), { type: "warn" });
+      /* Rebuild a fresh row so the gesture can be replayed. */
+      setTimeout(function () {
+        var w = document.createElement("div");
+        w.className = "xui-swipe-wrap";
+        w.id = "demo-swipe";
+        w.innerHTML =
+          '<div class="xui-swipe-action"><span data-icon="trash"></span><span>' + i18n.t("sc.swipe.action") + "</span></div>" +
+          '<div class="xui-swipe-item" data-xui-swipe><span data-icon="play"></span><span>' + i18n.t("sc.swipe.row") + "</span></div>";
+        swipeHost.appendChild(w);
+        hydrateIcons(w);
+        ui.initSwipeables(swipeHost);
+      }, 700);
+    });
+  }
+
+  var cpBtn = document.getElementById("demo-colorpicker");
+  if (cpBtn) {
+    var cpChip = document.getElementById("demo-colorpicker-chip");
+    cpChip.style.background = "#FF7A45";
+    cpChip.setAttribute("data-value", "#FF7A45");
+    cpBtn.addEventListener("click", function () {
+      ui.colorPicker(cpBtn, {
+        value: cpChip.getAttribute("data-value"),
+        onChange: function (c) {
+          cpChip.style.background = c.hex;
+          cpChip.setAttribute("data-value", c.hex);
+        }
+      });
+    });
+  }
 
   /* ---------- View 2: Text Editor / IDE ---------- */
   var EDITOR_FILES = {

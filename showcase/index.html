@@ -221,6 +221,140 @@
                 </div>
               </div>
 
+              <!-- Interaction Primitives & Gestures -->
+              <div class="sc-section">
+                <div class="sc-section-head">
+                  <h2 class="xui-t-h2" style="margin: 0;" data-i18n="sc.sec.primitives">交互原语与手势</h2>
+                  <span class="xui-t-micro xui-mono">components.js · XUI.ui.initAll()</span>
+                </div>
+                <div class="xui-grid" style="grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));">
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.popover">浮层 Popover</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);">anchored · clamped · interruptible</p>
+                    <button type="button" class="xui-btn is-soft" id="demo-popover" data-i18n="sc.btn.popover">打开 Popover</button>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.hold">长按确认 Hold to Confirm</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);">press-and-hold · xui:hold</p>
+                    <button type="button" class="xui-btn is-danger" id="demo-hold" data-xui-hold="900" data-value="reset" data-i18n="sc.btn.hold">按住以重置</button>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.scrub">拖动数值 Scrubbable</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);" data-i18n="sc.scrub.hint">水平拖动 / 方向键微调 / 双击输入</p>
+                    <div class="xui-row-wrap" id="demo-scrub">
+                      <span data-xui-scrub data-min="-120" data-max="120" data-step="1" data-value="0" data-unit="px" aria-label="X">0px</span>
+                      <span data-xui-scrub data-min="-120" data-max="120" data-step="1" data-value="0" data-unit="px" aria-label="Y">0px</span>
+                      <span data-xui-scrub data-min="-180" data-max="180" data-step="5" data-value="0" data-unit="°" aria-label="Rotate">0°</span>
+                    </div>
+                    <div class="sc-stage"><span class="sc-stage-box" id="demo-scrub-box">XUI</span></div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.combobox">组合框 Combobox</div>
+                    <div class="xui-combobox" id="demo-combobox" style="margin-top: var(--s-2);">
+                      <div class="xui-input-wrap has-icon">
+                        <span class="xui-input-icon" data-icon="search"></span>
+                        <input type="text" class="xui-input xui-combobox-input" data-i18n-placeholder="sc.cb.ph" placeholder="搜索字体或命令…">
+                      </div>
+                      <div class="xui-combobox-list" role="listbox">
+                        <div class="xui-combobox-opt" role="option" data-value="aurora"><span class="xui-combobox-opt-label">Aurora Grotesk</span><span class="xui-combobox-opt-meta">sans</span></div>
+                        <div class="xui-combobox-opt" role="option" data-value="inter"><span class="xui-combobox-opt-label">Inter</span><span class="xui-combobox-opt-meta">sans</span></div>
+                        <div class="xui-combobox-opt" role="option" data-value="iosevka"><span class="xui-combobox-opt-label">Iosevka Mono</span><span class="xui-combobox-opt-meta">mono</span></div>
+                        <div class="xui-combobox-opt" role="option" data-value="han"><span class="xui-combobox-opt-label">Source Han Sans</span><span class="xui-combobox-opt-meta">CJK</span></div>
+                        <div class="xui-combobox-opt" role="option" data-value="jetbrains"><span class="xui-combobox-opt-label">JetBrains Mono</span><span class="xui-combobox-opt-meta">mono</span></div>
+                        <div class="xui-combobox-opt" role="option" data-value="recoleta"><span class="xui-combobox-opt-label">Recoleta</span><span class="xui-combobox-opt-meta">serif</span></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.toasts">Toast 变体（含图标与倒计时）</div>
+                    <div class="xui-row-wrap" style="margin-top: var(--s-2);">
+                      <button type="button" class="xui-btn is-sm" data-toast="success" data-i18n="sc.toast.success">成功</button>
+                      <button type="button" class="xui-btn is-sm" data-toast="warn" data-i18n="sc.toast.warn">警告</button>
+                      <button type="button" class="xui-btn is-sm" data-toast="error" data-i18n="sc.toast.error">错误</button>
+                      <button type="button" class="xui-btn is-sm" data-toast="info" data-i18n="sc.toast.info">信息</button>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.accordion">手风琴 Accordion</div>
+                    <div class="xui-accordion" data-single id="demo-accordion" style="margin-top: var(--s-2);">
+                      <div class="xui-accordion-item is-open">
+                        <button type="button" class="xui-accordion-head" aria-expanded="true">
+                          <span data-i18n="sc.acc.q1">零构建，纯脚本加载</span>
+                          <span class="xui-accordion-chevron" data-icon="chevronDown"></span>
+                        </button>
+                        <div class="xui-accordion-panel">
+                          <div class="xui-accordion-body" data-i18n="sc.acc.a1">所有交互都以原生 JS + CSS 令牌实现，可直接用 file:// 打开，无需打包器或框架。</div>
+                        </div>
+                      </div>
+                      <div class="xui-accordion-item">
+                        <button type="button" class="xui-accordion-head" aria-expanded="false">
+                          <span data-i18n="sc.acc.q2">可中断的退场生命周期</span>
+                          <span class="xui-accordion-chevron" data-icon="chevronDown"></span>
+                        </button>
+                        <div class="xui-accordion-panel">
+                          <div class="xui-accordion-body" data-i18n="sc.acc.a2">浮层在退场过渡期间保持挂载，待 transitionend 或超时兜底触发后再卸载，避免闪断。</div>
+                        </div>
+                      </div>
+                      <div class="xui-accordion-item">
+                        <button type="button" class="xui-accordion-head" aria-expanded="false">
+                          <span data-i18n="sc.acc.q3">合成层动效白名单</span>
+                          <span class="xui-accordion-chevron" data-icon="chevronDown"></span>
+                        </button>
+                        <div class="xui-accordion-panel">
+                          <div class="xui-accordion-body" data-i18n="sc.acc.a3">关键帧只允许 transform / opacity / clip-path；折叠容器改用 grid-template-rows 过渡而非关键帧。</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.sortable">拖拽排序 Drag Sortable</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);">pointer drag · FLIP re-settle · xui:sort</p>
+                    <div class="xui-sortable" id="demo-sortable">
+                      <div class="xui-sortable-item" data-value="layers" tabindex="0">
+                        <span class="xui-sort-grip" data-icon="more"></span><span data-i18n="sc.sort.layers">图层顺序</span>
+                      </div>
+                      <div class="xui-sortable-item" data-value="fx" tabindex="0">
+                        <span class="xui-sort-grip" data-icon="more"></span><span data-i18n="sc.sort.fx">特效堆栈</span>
+                      </div>
+                      <div class="xui-sortable-item" data-value="audio" tabindex="0">
+                        <span class="xui-sort-grip" data-icon="more"></span><span data-i18n="sc.sort.audio">音轨混合</span>
+                      </div>
+                      <div class="xui-sortable-item" data-value="export" tabindex="0">
+                        <span class="xui-sort-grip" data-icon="more"></span><span data-i18n="sc.sort.export">导出队列</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.swipe">滑动删除 Swipe to Dismiss</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);" data-i18n="sc.swipe.hint">向左拖动或快速甩动 · xui:swipe</p>
+                    <div class="xui-swipe-wrap" id="demo-swipe">
+                      <div class="xui-swipe-action"><span data-icon="trash"></span><span data-i18n="sc.swipe.action">删除</span></div>
+                      <div class="xui-swipe-item" data-xui-swipe>
+                        <span data-icon="play"></span><span data-i18n="sc.swipe.row">待处理片段.mp4</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="xui-card">
+                    <div class="xui-t-caption" data-i18n="sc.card.colorpicker">取色器 Color Picker</div>
+                    <p class="xui-t-micro" style="color: var(--text-3); margin: var(--s-1) 0 var(--s-2);">HSV · popover-embedded · xui:color</p>
+                    <div class="xui-row-wrap" style="margin-top: var(--s-2);">
+                      <button type="button" class="xui-btn is-soft" id="demo-colorpicker" data-i18n="sc.btn.colorpicker">选择颜色</button>
+                      <span class="xui-cpk-preview" id="demo-colorpicker-chip" title="current"></span>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
               <!-- Virtual List & Skeleton -->
               <div class="sc-section">
                 <div class="sc-section-head">
