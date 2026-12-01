@@ -137,28 +137,103 @@ XUI.ui.commandPalette({ commands: [{ label: "切换白天/黑夜", shortcut: "T"
 ## 本地运行与校验
 
 ```bash
-# 运行设计系统门禁（变量完整性 / 零硬编码色值 / 全皮肤 WCAG 对比度 / 词典一致性）
-npm run verify
-
 # 启动交互式展厅（包含组件库 + 4大软件场景实时预览）
 npm run serve
 # 然后访问 http://127.0.0.1:4178/
+
+# 设计系统门禁（变量完整性 / 零硬编码色值 / 全皮肤 WCAG 对比度 / 词典一致性）
+npm run verify
+
+# CI 用的完整门禁 = 设计系统门禁 + 可发布性门禁（资源引用 / JS·JSON 语法 / vhost 约定 / 脚本编码）
+npm run ci
 ```
+
+> 本仓零依赖：克隆下来就能跑，没有 `npm install` 这一步。CI 里有一条「确认仍是零依赖」的检查，
+> 谁加了依赖会直接失败，避免门禁在流水线上静默失效。
 
 ---
 
-## 发布（<https://ui.xiaozhai.dev>）
+## 发布与 CI/CD（<https://ui.xiaozhai.dev>）
 
 线上展厅是**纯静态托管**，无构建步骤：`css/`、`js/`、`locales/`、`tokens/`、`showcase/` 原样下发。
+所以「构建」只是打包，「发布」= 换目录 + reload。
+
+### 自动发布：推送即上线
 
 ```bash
-# 一条命令：门禁 → 打包（含 .build-info）→ scp → 原子替换 → vhost 同步 → nginx reload → 本机 + 公网验证
+git push origin main        # 就这样，剩下的交给 Actions
+```
+
+`.github/workflows/deploy.yml` 依次执行：
+
+1. **门禁**：`npm run verify` + `node scripts/ci-check.mjs`（不绿不发布）
+2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 时间 / 触发者 / run 链接）+ vhost + 远端部署脚本
+3. **传输**：`tar.gz` 通过 SSH stdin 直推 mf01（专用密钥，`restrict` + `command=` 锁死到部署入口）
+4. **落地**（`tools/deploy/deploy.sh`）：包内容校验 → 原子 rename 换目录（旧目录留作 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `.build-info` commit 比对）
+5. **公网断言**：`/` 必须 302 到 `https://ui.xiaozhai.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
+
+任何一步失败都会**整体回滚**（站点目录 + vhost 一起还原并 reload），不会留下「文件换了但没生效」的中间态。
+
+`.github/workflows/ci.yml` 则在每次推送 / PR 上单独跑门禁，不做部署。
+
+### 手动发布 / 演练 / 回滚
+
+```powershell
+# 本机当前工作副本直接发（含未提交改动，.build-info 会标 -dirty）
 ./tools/deploy-xiaozhai.ps1
 # 被执行策略拦截时：powershell -ExecutionPolicy Bypass -File tools/deploy-xiaozhai.ps1
 
-# 只更新静态文件，不动 vhost
+# 只演练：门禁 + 打包 + 远端解包校验，线上目录不动
+./tools/deploy-xiaozhai.ps1 -DryRun
+# 外网走香港公网入口（不经 WireGuard）
+./tools/deploy-xiaozhai.ps1 -SshHost mf01-frp
+
+# 只换静态文件，不动 vhost
 ./tools/deploy-xiaozhai.ps1 -SkipConf
 ```
+
+GitHub 上也能手动触发：Actions → **Deploy** → Run workflow（勾 `dry_run` 只演练）。
+重发历史版本用 Actions 的 **Re-run**，不要 revert 提交。
+
+回滚（远端）：
+
+```bash
+# 回到上一个版本（发布过程中每个版本都会留一份 ui.prev）
+mv ~/zhai-demo/nginx/html/ui.prev ~/zhai-demo/nginx/html/ui \
+  && docker exec zhai-demo-router nginx -s reload
+```
+
+### 一次性配置（换机 / 换密钥时照做）
+
+GitHub 仓库 secrets（Settings → Secrets and variables → Actions）：
+
+| Secret | 值 |
+| --- | --- |
+| `DEPLOY_HOST` | `190.92.241.251`（香港 frp 公网 SSH 入口） |
+| `DEPLOY_PORT` | `22023` |
+| `DEPLOY_USER` | `boyce` |
+| `DEPLOY_SSH_KEY` | CI 专用私钥（`ssh-keygen -t ed25519`，无口令，只放这里） |
+| `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -p 22023 190.92.241.251` 的输出（固定 host key，防中间人） |
+
+mf01 侧（把 CI 公钥加进**公网入口的独立白名单**，自动带 `restrict` + `command=` 限制）：
+
+```bash
+# 1) 更新部署入口 stub
+scp tools/deploy/xui-deploy.server mf01:/tmp/xui-deploy
+ssh mf01 "sudo XUI_STUB_SRC=/tmp/xui-deploy bash -s" < tools/deploy/install-server.sh
+
+# 2) 授权 CI 公钥（签名：ssh mf01 "sudo XUI_PUBKEY='$(cat ci_deploy.pub)' bash -s" < ...）
+ssh mf01 "sudo XUI_PUBKEY='ssh-ed25519 AAAA...' bash -s" < tools/deploy/install-server.sh
+
+# 3) 撤销（换密钥时先撤再授；XUI_REVOKE=1）
+ssh mf01 "sudo XUI_REVOKE=1 XUI_PUBKEY='ssh-ed25519 AAAA...' bash -s" < tools/deploy/install-server.sh
+```
+
+> 公网入口跑的是独立 sshd 实例（`/etc/ssh/sshd_tunnel_config`），密钥白名单是
+> `/etc/ssh/tunnel_keys/<user>`，与内网 `~/.ssh/authorized_keys` 互不影响 —— 撤销 CI
+> 不会影响本人 `ssh mf01`，CI 密钥泄漏也开不了 shell，只能触发部署入口。
+
+### 链路与文件
 
 链路：Cloudflare DNS（`*` 泛解析）→ 香港 nginx → frps 隧道 → mf01 的 `zhai-demo-router`（按 `Host` 分发）→
 `~/zhai-demo/nginx/html/ui/`；vhost 为 [`deploy/xiaozhai/90-ui.conf`](deploy/xiaozhai/90-ui.conf)。
@@ -167,9 +242,12 @@ npm run serve
 | 项 | 位置 |
 | --- | --- |
 | 站点根 | `mf01:~/zhai-demo/nginx/html/ui/`（容器内 `/usr/share/nginx/html/ui`） |
+| 上一版本 | `mf01:~/zhai-demo/nginx/html/ui.prev`（回滚用） |
 | vhost | `mf01:~/zhai-demo/nginx/conf.d/90-ui.conf`（本仓 `deploy/xiaozhai/90-ui.conf` 为唯一源） |
-| 溯源 | <https://ui.xiaozhai.dev/.build-info> — 记录 commit / 构建时间 / 发布者 |
+| 部署入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`） |
+| 部署逻辑 | `tools/deploy/deploy.sh`（随包下发，本地与 CI 共用同一份） |
+| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 构建时间 / 发布者 / run 链接 |
 | 缓存 | 全站 `no-cache`（文件名无内容哈希，发布即覆盖） |
-| `SSH` 入口 | `ssh mf01`（WireGuard `10.13.13.4`，密钥 `qcloud/mf01/mf01.pem`） |
+| `SSH` 入口 | 内网 `ssh mf01`（WireGuard `10.13.13.4`）· 公网 `ssh mf01-frp`（`190.92.241.251:22023`） |
 
 > 运维档案（链路、排障、回归清单）见私有仓 `qcloud/xiaozhai-dev/`。

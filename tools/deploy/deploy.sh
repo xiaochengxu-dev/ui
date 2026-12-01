@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# =============================================================================
+# tools/deploy/deploy.sh —— Xiaozhai Dev UI 远端部署逻辑（本仓唯一一份）
+#
+# 由 tools/deploy/xui-deploy.server 解包后调用，CI 与本机发布共用：
+#   CI   : 推送 main → GitHub Actions → ssh "deploy" < site.tar.gz
+#   本机 : ./tools/deploy-xiaozhai.ps1 → 同一入口执行
+#
+# 用法：XUI_MODE=deploy|dry-run bash deploy.sh <解包目录>
+#
+# 包内约定（相对解包目录）：
+#   css/ js/ locales/ tokens/ showcase/ README.md LICENSE .build-info  ← 站点内容
+#   .deploy/90-ui.conf                                                ← nginx vhost（可选）
+#   .deploy/deploy.sh                                                 ← 本文件
+#
+# 设计要点：
+#   * 站点目录用 rename 原子替换，先保留 ui.prev 做回滚；
+#   * vhost 内容不变就不碰（避免每发一次就刷 backup），变了先在内存里 nginx -t 校验，失败即还原；
+#   * 任何一步失败（含 reload 失败、本机冒烟失败、commit 对不上）都整体回滚并退出非 0，
+#     绝不留「文件换了但没生效」的中间态。
+#   * flock 串行化：本机手工发布与 CI 撞车时排队，不交叉写目录。
+# =============================================================================
+
+set -euo pipefail
+
+MODE="${XUI_MODE:-deploy}"
+SRC="${1:-}"
+[ -n "$SRC" ] || { echo "用法: XUI_MODE=deploy bash deploy.sh <解包目录>" >&2; exit 2; }
+SRC="${SRC%/}"
+
+SITE_ROOT="${XUI_SITE_ROOT:-$HOME/zhai-demo/nginx/html/ui}"
+CONF_DIR="${XUI_CONF_DIR:-$HOME/zhai-demo/nginx/conf.d}"
+CONF_NAME="${XUI_DOMAIN_CONF:-90-ui.conf}"
+CONTAINER="${XUI_CONTAINER:-zhai-demo-router}"
+DOMAIN="${XUI_DOMAIN:-ui.xiaozhai.dev}"
+LOCAL_ORIGIN="${XUI_LOCAL_ORIGIN:-http://127.0.0.1:8088}"
+LOCKFILE="${XUI_LOCK:-$HOME/.xui-deploy.lock}"
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+SITE_NAME="$(basename "$SITE_ROOT")"
+PARENT="$(dirname "$SITE_ROOT")"
+PREV="$PARENT/$SITE_NAME.prev"
+NEW="$PARENT/.$SITE_NAME.new-$STAMP"
+
+say() { printf '\n[deploy] %s\n' "$*"; }
+info() { printf '         %s\n' "$*"; }
+die() { printf '\n[deploy][失败] %s\n' "$*" >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# 0. 路径护栏：删除/替换前必须确认目标就是本站目录
+# ---------------------------------------------------------------------------
+[[ "$SITE_ROOT" =~ ^/home/[a-z0-9._-]+/zhai-demo/nginx/html/ui$ ]] \
+  || die "SITE_ROOT 必须形如 /home/<user>/zhai-demo/nginx/html/ui，当前：$SITE_ROOT"
+[[ "$CONF_DIR" =~ ^/home/[a-z0-9._-]+/zhai-demo/nginx/conf\.d$ ]] \
+  || die "CONF_DIR 必须形如 /home/<user>/zhai-demo/nginx/conf.d，当前：$CONF_DIR"
+[ -d "$PARENT" ] || die "站点父目录不存在：$PARENT"
+
+# ---------------------------------------------------------------------------
+# 1. 包内容校验（宁可不发，也不发半成品）
+# ---------------------------------------------------------------------------
+say "1/6 校验发布包"
+[ -d "$SRC" ] || die "解包目录不存在：$SRC"
+for item in css js locales tokens showcase; do
+  [ -d "$SRC/$item" ] || die "包内缺少目录：$item/"
+done
+for f in css/xui.css showcase/index.html .build-info; do
+  [ -f "$SRC/$f" ] || die "包内缺少文件：$f"
+done
+[ -f "$SRC/.deploy/$CONF_NAME" ] || info "包内无 .deploy/$CONF_NAME，本次只更新静态文件（不动 vhost）"
+
+if [ -n "$(find "$SRC" -type l -print -quit)" ]; then
+  die "包内含符号链接，拒绝发布：$(find "$SRC" -type l -print | head -5 | tr '\n' ' ')"
+fi
+
+COMMIT="$(sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p' "$SRC/.build-info" | head -1)"
+[ -n "$COMMIT" ] || die ".build-info 里读不到 commit 字段"
+[ -s "$SRC/.build-info" ] || die ".build-info 为空"
+BUILT_AT="$(sed -n 's/.*"builtAt" *: *"\([^"]*\)".*/\1/p' "$SRC/.build-info" | head -1)"
+SIZE="$(du -sh "$SRC" | cut -f1)"
+FILES="$(find "$SRC" -type f | wc -l | tr -d ' ')"
+info "commit $COMMIT · builtAt ${BUILT_AT:-?} · $FILES 个文件 · $SIZE"
+
+# ---------------------------------------------------------------------------
+# 2. 演练模式：只校验，不碰线上
+# ---------------------------------------------------------------------------
+if [ "$MODE" = "dry-run" ]; then
+  say "演练模式（dry-run）：校验通过，未改动线上任何文件"
+  info "包可以发布：commit $COMMIT · $FILES 个文件 · $SIZE"
+  info "当前线上目录：$(du -sh "$SITE_ROOT" 2>/dev/null | cut -f1) / $(find "$SITE_ROOT" -type f 2>/dev/null | wc -l | tr -d ' ') 个文件"
+  exit 0
+fi
+[ "$MODE" = "deploy" ] || die "未知模式：$MODE（只接受 deploy / dry-run）"
+
+# ---------------------------------------------------------------------------
+# 3. 串行化：本机手工发布 / CI 同时触发时排队
+# ---------------------------------------------------------------------------
+exec 9>"$LOCKFILE"
+flock -n 9 || die "已有另一个部署在进行（$LOCKFILE），本次退出"
+
+# ---------------------------------------------------------------------------
+# 4. 原子替换站点目录（旧版本留作 ui.prev）
+# ---------------------------------------------------------------------------
+say "2/6 原子替换站点目录"
+# 收拾历史残缺（上一次中断留下的 .ui.new-*）
+find "$PARENT" -maxdepth 1 -type d -name ".$SITE_NAME.new-*" -mtime +0 -exec rm -rf {} + 2>/dev/null || true
+
+mkdir -p "$NEW"
+for item in css js locales tokens showcase README.md LICENSE .build-info; do
+  [ -e "$SRC/$item" ] || continue
+  cp -a "$SRC/$item" "$NEW/"
+done
+find "$NEW" -type d -exec chmod 755 {} +
+find "$NEW" -type f -exec chmod 644 {} +
+info "已就绪：$NEW（$FILES 个文件）"
+
+SWAPPED=0
+VHOST_BACKUP=""
+rollback() {
+  local reason="$1"
+  printf '\n[deploy][回滚] %s\n' "$reason" >&2
+  if [ -n "$VHOST_BACKUP" ] && [ -f "$VHOST_BACKUP" ]; then
+    cp -a "$VHOST_BACKUP" "$CONF_DIR/$CONF_NAME" && printf '         已还原 %s\n' "$CONF_NAME" >&2
+  elif [ -n "$VHOST_BACKUP" ] && [ ! -f "$VHOST_BACKUP" ]; then
+    rm -f "$CONF_DIR/$CONF_NAME" && printf '         已移除本次新增的 %s\n' "$CONF_NAME" >&2
+  fi
+  if [ "$SWAPPED" = "1" ] && [ -d "$PREV" ]; then
+    rm -rf "$SITE_ROOT"
+    mv "$PREV" "$SITE_ROOT"
+    printf '         已把站点目录回滚到上一版本\n' >&2
+  fi
+  docker exec "$CONTAINER" nginx -t >/dev/null 2>&1 && docker exec "$CONTAINER" nginx -s reload >/dev/null 2>&1 || true
+  printf '[deploy][回滚] 线上已恢复为部署前状态\n' >&2
+  exit 1
+}
+
+# 注意：先 mv 旧目录再 mv 新目录，中间窗口只有毫秒级；nginx 按路径 open 不会读半截文件
+if [ -e "$SITE_ROOT" ]; then
+  rm -rf "$PREV"
+  mv "$SITE_ROOT" "$PREV"
+fi
+mv "$NEW" "$SITE_ROOT"
+SWAPPED=1
+info "已切换：$SITE_ROOT（上一版本保留在 $PREV）"
+
+# ---------------------------------------------------------------------------
+# 5. vhost 同步（内容一致就不碰）
+# ---------------------------------------------------------------------------
+say "3/6 同步 nginx vhost"
+if [ -f "$SRC/.deploy/$CONF_NAME" ]; then
+  local_hash="$(sha256sum "$SRC/.deploy/$CONF_NAME" | cut -d' ' -f1)"
+  remote_hash=""
+  [ -f "$CONF_DIR/$CONF_NAME" ] && remote_hash="$(sha256sum "$CONF_DIR/$CONF_NAME" | cut -d' ' -f1)"
+  if [ "$local_hash" = "$remote_hash" ]; then
+    info "线上 vhost 与本仓一致，跳过"
+  else
+    VHOST_BACKUP="$CONF_DIR/$CONF_NAME.bak-$STAMP"
+    if [ -f "$CONF_DIR/$CONF_NAME" ]; then
+      cp -a "$CONF_DIR/$CONF_NAME" "$VHOST_BACKUP"
+      info "旧配置已备份：$(basename "$VHOST_BACKUP")"
+    else
+      VHOST_BACKUP="$CONF_DIR/.$CONF_NAME.absent-$STAMP"
+      info "线上原本没有 $CONF_NAME（首次发布）"
+    fi
+    cp -a "$SRC/.deploy/$CONF_NAME" "$CONF_DIR/$CONF_NAME"
+    info "已写入 $CONF_DIR/$CONF_NAME"
+    # 只留最近 3 份备份，别让 conf.d 越堆越乱
+    ls -1t "$CONF_DIR/$CONF_NAME".bak-* 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done || true
+  fi
+else
+  info "包内无 vhost，仅按现有配置 reload"
+fi
+
+# ---------------------------------------------------------------------------
+# 6. nginx -t + reload（配置坏就回滚，绝不把坏配置留在线）
+# ---------------------------------------------------------------------------
+say "4/6 nginx -t + reload"
+docker exec "$CONTAINER" nginx -t || rollback "nginx -t 未通过（配置或站点目录有问题）"
+docker exec "$CONTAINER" nginx -s reload || rollback "nginx reload 失败"
+info "reload 完成"
+
+# ---------------------------------------------------------------------------
+# 7. 本机冒烟：端口 8088 + Host 头，逐个断言
+# ---------------------------------------------------------------------------
+say "5/6 本机冒烟（$LOCAL_ORIGIN, Host: $DOMAIN）"
+check_local() { # path expect_code
+  local path="$1" want="$2" got
+  got="$(curl -sS -m 8 -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN$path" 2>/dev/null || true)"
+  if [ "$got" = "$want" ]; then
+    info "$path -> $got"
+  else
+    printf '         %s -> %s（期望 %s）\n' "$path" "${got:-无响应}" "$want" >&2
+    return 1
+  fi
+}
+for spec in "/:302" "/showcase/:200" "/css/xui.css:200" "/locales/zh-CN.json:200" "/js/xui.js:200" "/.build-info:200"; do
+  check_local "${spec%:*}" "${spec##*:}" || rollback "本机冒烟失败：${spec%:*}"
+done
+
+served_commit="$(curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/.build-info" 2>/dev/null | sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p')"
+if [ "$served_commit" != "$COMMIT" ]; then
+  rollback ".build-info 对不上：线上返回「${served_commit:-空}」，期望「$COMMIT」"
+fi
+info ".build-info commit = $COMMIT（与本次发布一致）"
+
+# ---------------------------------------------------------------------------
+# 8. 收尾
+# ---------------------------------------------------------------------------
+say "6/6 完成"
+info "站点：$SITE_ROOT"
+info "版本：$COMMIT（${BUILT_AT:-?}）"
+info "回滚：mv $PREV $SITE_ROOT && docker exec $CONTAINER nginx -s reload"
+info "公网验证由调用方完成（CI 会再断言 https://$DOMAIN/ 的 302 与 /showcase/ 的 200）"

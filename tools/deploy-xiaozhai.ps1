@@ -6,69 +6,87 @@
   链路：Cloudflare DNS（* 泛解析）→ 香港 nginx(190.92.241.251) → frps :20072 → mf01 zhai-frpc
         → zhai-demo-router :8088（按 Host 分发）→ /usr/share/nginx/html/ui。
 
-  只做五步：跑设计系统门禁 → 打包静态资源（含 .build-info）→ scp 到 mf01
-            → 原子替换站点目录 → 落 vhost（仅内容变化时）+ nginx -t/reload + 本机与公网验证。
-  香港入口、frpc、证书、DNS 都不动：一级子域由既有泛域证书与通配记录天然覆盖。
+  本脚本只负责「本机这一段」：跑门禁 → 打包（含 .build-info）→ scp → 触发远端入口。
+  远端逻辑（原子替换 / vhost 同步 / nginx -t 与回流 / 本机冒烟）全在
+  tools/deploy/deploy.sh，由 tools/deploy/xui-deploy.server 解包后执行——
+  与 GitHub Actions 走的是同一份代码，本地发布和 CI 发布不会出现两套行为。
+
+  日常（推送到 main）由 .github/workflows/deploy.yml 自动发布；本脚本用于
+  紧急重发、只想发本机当前工作副本（含未提交改动）、或排查链路。
 
 .PARAMETER SshHost
-  ~/.ssh/config 里的主机别名，默认 mf01（10.13.13.4 + mf01.pem）。
-
-.PARAMETER SkipConf
-  只更新静态文件，不动 vhost（仍会 reload）。
+  ~/.ssh/config 里的主机别名，默认 mf01（WireGuard 10.13.13.4）。
+  外网时用 mf01-frp（香港 190.92.241.251:22023）。
 
 .PARAMETER SkipVerify
-  跳过 `npm run verify` 门禁（不建议；仅用于只改文案的紧急发布）。
+  跳过 `npm run verify` + `node scripts/ci-check.mjs` 门禁（不建议）。
+
+.PARAMETER SkipConf
+  只更新静态文件，不动 vhost（实现方式：包里不放 .deploy/90-ui.conf）。
+
+.PARAMETER DryRun
+  只校验、不发布：远端解包校验完就退出，线上目录不动。
 
 .EXAMPLE
   ./tools/deploy-xiaozhai.ps1
 
 .EXAMPLE
-  ./tools/deploy-xiaozhai.ps1 -SkipConf
+  ./tools/deploy-xiaozhai.ps1 -SshHost mf01-frp
+
+.EXAMPLE
+  ./tools/deploy-xiaozhai.ps1 -DryRun
 #>
 param(
   [string]$SshHost = "mf01",
   [string]$Domain = "ui.xiaozhai.dev",
-  [string]$RemoteRoot = "/home/boyce/zhai-demo/nginx/html/ui",
-  [string]$ConfDir = "/home/boyce/zhai-demo/nginx/conf.d",
-  [string]$ConfName = "90-ui.conf",
+  [string]$StubPath = "~/bin/xui-deploy",
   [switch]$SkipConf,
-  [switch]$SkipVerify
+  [switch]$SkipVerify,
+  [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path -Parent $PSScriptRoot
-$conf = Join-Path $repo "deploy\xiaozhai\$ConfName"
+$conf = Join-Path $repo "deploy\xiaozhai\90-ui.conf"
+$remoteScript = Join-Path $repo "tools\deploy\deploy.sh"
 
 function Invoke-Native([string]$exe, [string[]]$arguments) {
-  & $exe @arguments
-  if ($LASTEXITCODE -ne 0) { throw "$exe 失败（exit $LASTEXITCODE）" }
+  # 远端 nginx -t 会往 stderr 写正常输出；在 $ErrorActionPreference=Stop 下
+  # 原生命令的 stderr 会被当成错误抛出来。这里临时放宽，只认退出码。
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $output = & $exe @arguments 2>&1
+    $code = $LASTEXITCODE
+  } finally { $ErrorActionPreference = $prev }
+  foreach ($line in $output) { Write-Host $line }
+  if ($code -ne 0) { throw "$exe 失败（exit $code）" }
 }
 
-# 上传的静态资源白名单：仓库里只发布这几项，脚本 / deploy / 文档不下发
+# 上传的静态资源白名单：仓库里只发布这几项，脚本 / deploy / 文档目录的其余内容不下发
 $items = @("css", "js", "locales", "tokens", "showcase")
 
 if (-not (Test-Path (Join-Path $repo "css\xui.css"))) { throw "找不到 $repo\css\xui.css，请在 xiaozhai-dev-ui 仓库内运行" }
+if (-not (Test-Path $remoteScript)) { throw "找不到远端部署脚本 $remoteScript" }
 if (-not $SkipConf -and -not (Test-Path $conf)) { throw "缺少 vhost 文件 $conf" }
-
-# 删除远端目录前先确认目标就是本站目录，避免路径写错时 rm -rf 打到别处
-if ($RemoteRoot -notmatch '^/home/[a-z0-9._-]+/zhai-demo/nginx/html/ui$') {
-  throw "RemoteRoot 必须是 /home/<user>/zhai-demo/nginx/html/ui，当前为：$RemoteRoot"
-}
 
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $stage = Join-Path $env:TEMP "xui-site-$stamp"
 $tar = Join-Path $env:TEMP "xui-site-$stamp.tar.gz"
 
-Write-Host "1/6 设计系统门禁 ..." -ForegroundColor Cyan
+Write-Host "1/5 门禁 ..." -ForegroundColor Cyan
 if ($SkipVerify) {
   Write-Host "    已按 -SkipVerify 跳过" -ForegroundColor Yellow
 } else {
   Push-Location $repo
-  try { Invoke-Native "npm.cmd" @("run", "verify", "--silent") } finally { Pop-Location }
+  try {
+    Invoke-Native "npm.cmd" @("run", "verify", "--silent")
+    Invoke-Native "node" @("scripts/ci-check.mjs")
+  } finally { Pop-Location }
 }
 
-Write-Host "2/6 打包静态资源 ..." -ForegroundColor Cyan
+Write-Host "2/5 打包静态资源 ..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 foreach ($item in $items) {
   $src = Join-Path $repo $item
@@ -78,6 +96,16 @@ foreach ($item in $items) {
 Copy-Item -Path (Join-Path $repo "README.md") -Destination $stage -Force
 $license = Join-Path $repo "LICENSE"
 if (Test-Path $license) { Copy-Item -Path $license -Destination $stage -Force }
+
+# 远端执行体随包下发：服务器上不需要再维护一份部署逻辑
+$deployDir = Join-Path $stage ".deploy"
+New-Item -ItemType Directory -Path $deployDir -Force | Out-Null
+Copy-Item -Path $remoteScript -Destination (Join-Path $deployDir "deploy.sh") -Force
+if (-not $SkipConf) {
+  Copy-Item -Path $conf -Destination (Join-Path $deployDir "90-ui.conf") -Force
+} else {
+  Write-Host "    已按 -SkipConf 排除 vhost（只换静态文件）" -ForegroundColor Yellow
+}
 
 $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $dirty = ""
@@ -102,67 +130,22 @@ Write-Host ("    commit {0}{1}" -f $commit, $dirty)
 Invoke-Native "tar.exe" @("-czf", $tar, "-C", $stage, ".")
 Write-Host ("    {0}（{1:N1} KB）" -f $tar, ((Get-Item $tar).Length / 1KB))
 
-Write-Host "3/6 上传到 ${SshHost}:/tmp ..." -ForegroundColor Cyan
+Write-Host "3/5 上传到 ${SshHost}:/tmp ..." -ForegroundColor Cyan
 Invoke-Native "scp.exe" @($tar, "${SshHost}:/tmp/xui-site.tar.gz")
 
-Write-Host "4/6 解包并原子替换 $RemoteRoot ..." -ForegroundColor Cyan
-$remote = @(
-  'set -e',
-  "R='$RemoteRoot'",
-  'case "$R" in */zhai-demo/nginx/html/ui) ;; *) echo "refuse: $R"; exit 1;; esac',
-  'rm -rf "$R.new" && mkdir -p "$R.new"',
-  'tar -xzf /tmp/xui-site.tar.gz -C "$R.new" && rm -f /tmp/xui-site.tar.gz',
-  'find "$R.new" -type d -exec chmod 755 {} +',
-  'find "$R.new" -type f -exec chmod 644 {} +',
-  'rm -rf "$R" && mv "$R.new" "$R"',
-  'du -sh "$R"'
-) -join ' && '
-Invoke-Native "ssh.exe" @($SshHost, $remote)
+$mode = if ($DryRun) { "dry-run" } else { "deploy" }
+Write-Host "4/5 远端执行（$mode）..." -ForegroundColor Cyan
+# 远端入口读 stdin：把已上传的包喂给 stub，模式由参数决定
+Invoke-Native "ssh.exe" @($SshHost, "bash $StubPath $mode < /tmp/xui-site.tar.gz")
 
-if ($SkipConf) {
-  Write-Host "5/6 跳过 vhost（-SkipConf），只 reload ..." -ForegroundColor Yellow
-  Invoke-Native "ssh.exe" @($SshHost, "docker exec zhai-demo-router nginx -t 2>&1 && docker exec zhai-demo-router nginx -s reload 2>&1")
-} else {
-  Write-Host "5/6 同步 vhost + reload ..." -ForegroundColor Cyan
-  $localHash = (Get-FileHash -Path $conf -Algorithm SHA256).Hash.ToLower()
-  # 首次发布时远端还没有这个 conf，ssh 返回空 → 不能直接 .Trim()
-  $remoteHashRaw = & ssh.exe $SshHost "sha256sum $ConfDir/$ConfName 2>/dev/null | cut -d' ' -f1"
-  $remoteHash = @($remoteHashRaw) -join ''
-  $remoteHash = $remoteHash.Trim()
-  $backup = "$ConfName.bak-$stamp"
-  $uploaded = $false
-  if ($remoteHash -eq $localHash) {
-    Write-Host "    线上 vhost 与本仓一致，跳过拷贝" -ForegroundColor DarkGray
-  } else {
-    Invoke-Native "ssh.exe" @($SshHost, "if [ -f $ConfDir/$ConfName ]; then cp -a $ConfDir/$ConfName $ConfDir/$backup; fi")
-    Invoke-Native "scp.exe" @($conf, "${SshHost}:$ConfDir/$ConfName")
-    Write-Host "    已更新 $ConfName（旧文件备份为 $backup）"
-    $uploaded = $true
-  }
-
-  if (-not $uploaded) {
-    Invoke-Native "ssh.exe" @($SshHost, "docker exec zhai-demo-router nginx -t 2>&1 && docker exec zhai-demo-router nginx -s reload 2>&1")
-  } else {
-    # nginx -t 失败即回滚，避免把坏配置留在 conf.d 里让下一次 reload 也失败
-    $validate = @(
-      "if docker exec zhai-demo-router nginx -t 2>&1; then docker exec zhai-demo-router nginx -s reload 2>&1; else ",
-      "echo 'nginx -t 失败，回滚 $ConfName' && ",
-      "if [ -f $ConfDir/$backup ]; then mv -f $ConfDir/$backup $ConfDir/$ConfName; else rm -f $ConfDir/$ConfName; fi && ",
-      "docker exec zhai-demo-router nginx -t 2>&1 && exit 1; fi"
-    ) -join ''
-    Invoke-Native "ssh.exe" @($SshHost, $validate)
-  }
+if ($DryRun) {
+  Write-Host "5/5 演练完成：线上未改动" -ForegroundColor Yellow
+  Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item $tar -Force -ErrorAction SilentlyContinue
+  return
 }
 
-Write-Host "6/6 验证 ..." -ForegroundColor Cyan
-$localCheck = @(
-  "curl -sS -o /dev/null -w '  local /            -> %{http_code} (expect 302)\n' -H 'Host: $Domain' http://127.0.0.1:8088/",
-  "curl -sS -o /dev/null -w '  local /showcase/   -> %{http_code} (expect 200)\n' -H 'Host: $Domain' http://127.0.0.1:8088/showcase/",
-  "curl -sS -o /dev/null -w '  local css/xui.css  -> %{http_code} (expect 200)\n' -H 'Host: $Domain' http://127.0.0.1:8088/css/xui.css",
-  "curl -sS -o /dev/null -w '  local locale json  -> %{http_code} (expect 200)\n' -H 'Host: $Domain' http://127.0.0.1:8088/locales/zh-CN.json"
-) -join "; "
-Invoke-Native "ssh.exe" @($SshHost, $localCheck)
-
+Write-Host "5/5 公网验证 ..." -ForegroundColor Cyan
 $publicRoot = (& curl.exe -sS -o NUL -w "%{http_code} %{redirect_url}" --max-time 20 "https://$Domain/")
 $publicFollow = (& curl.exe -sSL -o NUL -w "%{http_code} %{url_effective}" --max-time 20 "https://$Domain/")
 Write-Host ("  public /           -> {0}" -f $publicRoot)
@@ -174,6 +157,26 @@ if ($publicRoot -match ':8088') { throw "302 里带了内网端口（检查 vhos
 if ($publicRoot -notmatch [regex]::Escape("https://$Domain/showcase/")) { throw "302 目标不对：$publicRoot" }
 if ($publicFollow -notmatch '^200\s') { throw "公网 /showcase/ 跟随跳转后不是 200：$publicFollow" }
 
+foreach ($path in @("/showcase/", "/css/xui.css", "/js/xui.js", "/locales/zh-CN.json")) {
+  $code = (& curl.exe -sS -o NUL -w "%{http_code}" --max-time 20 "https://$Domain$path`?cb=$stamp")
+  Write-Host ("  public {0} -> {1}" -f $path, $code)
+  if ($code -ne "200") { throw "公网 $path 不是 200：$code" }
+}
+
+# 溯源必须指向这次发的版本；CDN/边缘可能短暂滞后，重试几次
+$expected = "$commit$dirty"
+$served = ""
+for ($i = 1; $i -le 8; $i++) {
+  $body = (& curl.exe -sS --max-time 15 "https://$Domain/.build-info?n=$i")
+  if ($body -match '"commit"\s*:\s*"([^"]*)"') { $served = $Matches[1] }
+  if ($served -eq $expected) { break }
+  Write-Host ("  第 {0} 次：线上仍是「{1}」，2s 后重试…" -f $i, $served) -ForegroundColor DarkGray
+  Start-Sleep -Seconds 2
+}
+Write-Host ("  public .build-info commit -> {0}" -f $served)
+if ($served -ne $expected) { throw "线上 .build-info commit 是「$served」，期望「$expected」" }
+
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $tar -Force -ErrorAction SilentlyContinue
 Write-Host "完成：https://$Domain/" -ForegroundColor Green
+exit 0

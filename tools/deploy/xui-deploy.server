@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# =============================================================================
+# tools/deploy/xui-deploy.server —— mf01 上的部署入口 stub（受控命令）
+#
+# 安装位置：/home/boyce/bin/xui-deploy（由 tools/deploy/install-server.sh 落地）
+#
+# 两个调用方共用同一入口：
+#   1) GitHub Actions（密钥在 /etc/ssh/tunnel_keys/boyce 里带 restrict+command=）：
+#        ssh USER@HOST deploy   < site.tar.gz
+#   2) 本机 tools/deploy-xiaozhai.ps1（先 scp 到 /tmp，再走同一入口）：
+#        ssh USER@HOST 'bash ~/bin/xui-deploy deploy < /tmp/xui-site.tar.gz'
+#
+# stub 只做三件事：校验模式 → 把 stdin 的 tar.gz 解到与站点同盘的临时目录 →
+# 执行包内 .deploy/deploy.sh。真正的部署逻辑随仓库下发，改流程不用再动服务器。
+#
+# 安全口径：包内 .deploy/deploy.sh 来自本仓 CI，等于「拿到部署密钥就能执行这个
+# 用户可以执行的任意脚本」，所以密钥只放 GitHub Actions secret，且在白名单里用
+# restrict + command= 锁死到本文件，连普通登录都不允许。
+# =============================================================================
+
+set -euo pipefail
+
+# forced command 场景没有位置参数，模式只能从 SSH_ORIGINAL_COMMAND 取
+MODE="${1:-${SSH_ORIGINAL_COMMAND:-deploy}}"
+case "$MODE" in
+  deploy|dry-run) ;;
+  *) echo "xui-deploy: 拒绝未知模式 '$MODE'（只接受 deploy / dry-run）" >&2; exit 2 ;;
+esac
+
+SITE_ROOT="${XUI_SITE_ROOT:-$HOME/zhai-demo/nginx/html/ui}"
+PARENT="$(dirname "$SITE_ROOT")"
+[ -d "$PARENT" ] || { echo "xui-deploy: 站点父目录不存在：$PARENT" >&2; exit 3; }
+
+# 解包目录必须与站点同盘，deploy.sh 后面才能靠 rename 做原子替换
+STAGE="$(mktemp -d "$PARENT/.xui-stage.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+
+# --no-same-owner：CI 打的包没必要以构建机 uid 落盘
+tar -xzf - -C "$STAGE" --no-same-owner
+
+[ -f "$STAGE/.deploy/deploy.sh" ] || { echo "xui-deploy: 包里缺 .deploy/deploy.sh" >&2; exit 4; }
+
+XUI_MODE="$MODE" XUI_SITE_ROOT="$SITE_ROOT" bash "$STAGE/.deploy/deploy.sh" "$STAGE"

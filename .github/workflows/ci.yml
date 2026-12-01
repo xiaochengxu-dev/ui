@@ -1,0 +1,55 @@
+name: CI
+
+# 目的：任何推送 / PR 都先证明「这份代码可以发出去」，再谈部署。
+# 只做校验，不碰线上——真正发布见 deploy.yml。
+#
+# 静态站没有构建步骤，所以这里的门禁就是发布前的全部保险：
+#   verify.mjs   → 设计系统正确性（token 完整性 / 零硬编码色值 / WCAG / 词典对齐）
+#   ci-check.mjs → 可发布性（必需文件 / 资源引用 / JSON·JS 语法 / vhost 约定 / 仓库卫生）
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: 门禁 · 设计系统 + 可发布性
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 本仓刻意零依赖：没有 install 步骤，克隆下来就能跑
+      - name: 确认仍是零依赖
+        run: |
+          node -e "
+            const p = require('./package.json');
+            const deps = { ...p.dependencies, ...p.devDependencies };
+            const names = Object.keys(deps);
+            if (names.length) {
+              console.error('检测到新依赖：' + names.join(', ') + ' —— CI 需要相应增加安装步骤');
+              process.exit(1);
+            }
+            console.log('零依赖 ✓');
+          "
+
+      - name: 设计系统门禁（tokens / 色值 / WCAG / 词典）
+        run: npm run verify
+
+      - name: 可发布性门禁（资源引用 / 语法 / vhost 约定 / 仓库卫生）
+        run: node scripts/ci-check.mjs
