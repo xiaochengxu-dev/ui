@@ -8,13 +8,16 @@
  * Plus @container rules for resizable split panes & dockable panels.
  * ========================================================================== */
 
-/* Visibility Helpers */
-.xui-hide-compact,
-.xui-hide-tablet,
-.xui-hide-mobile {
-  display: revert;
-}
-
+/* Visibility Helpers
+ *
+ * 这里只能「在某档断点隐藏」，绝不能声明断点以上的 display。
+ * 早期版本写过 `.xui-hide-* { display: revert; }`，它把组件的 display 一起抹掉了：
+ *   <span class="xui-badge is-accent xui-hide-mobile">v1.0</span>  →  从 inline-flex 退回 block
+ *   <kbd class="xui-kbd xui-hide-mobile">Ctrl+K</kbd>               →  同上
+ *   <div class="xui-seg xui-hide-compact"> / .xui-split-pane        →  flex 变 block
+ * display 一塌，组件自带的 align-items: center / gap 全部失效，文字被顶到盒子上沿
+ * （实测徽章文字高 3.5px、kbd 文字高 4px），换行与间距也跟着垮。工具类必须保持中立。
+ */
 .xui-only-mobile {
   display: none !important;
 }
