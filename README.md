@@ -1,4 +1,4 @@
-# Xiaozhai Dev UI (`XUI`)
+# Xiaochengxu Dev UI (`XUI`)
 
 从 `xiaozhai-dev-music-player` 提炼并融合 `color-picker` 动态配色能力与 `brandui` 令牌门禁纪律的**通用高密度桌面 / Web UI 设计系统**。
 

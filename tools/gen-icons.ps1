@@ -202,7 +202,7 @@ function Save-OgCard {
   $fUrl   = New-Object System.Drawing.Font "Segoe UI", 26, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
   $fMeta  = New-Object System.Drawing.Font "Segoe UI", 21, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
 
-  $g.DrawString("Xiaozhai Dev UI", $fTitle, $white, (New-Object System.Drawing.PointF 80, 232))
+  $g.DrawString("Xiaochengxu Dev UI", $fTitle, $white, (New-Object System.Drawing.PointF 80, 232))
   $g.DrawString("通用高密度桌面 / Web 设计系统 · XUI", $fSub, $muted, (New-Object System.Drawing.PointF 80, 340))
   $g.DrawString("零依赖 · 零构建 · 明暗双主题 · 6 套皮肤 · 4 类软件形态样板", $fFeat, $dim, (New-Object System.Drawing.PointF 80, 424))
 

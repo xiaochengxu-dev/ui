@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# tools/deploy/deploy.sh —— Xiaozhai Dev UI 远端部署逻辑（本仓唯一一份）
+# tools/deploy/deploy.sh —— Xiaochengxu Dev UI 远端部署逻辑（本仓唯一一份）
 #
 # 由 webhook 流水线（私有仓 xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh）
 # 与本地 tools/deploy-xiaozhai.ps1 共用：两处都写同一个 .build-info 后交给本脚本落地。

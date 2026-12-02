@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  发布 Xiaozhai Dev UI 展厅到 https://ui.xiaochengxu.dev
+  发布 Xiaochengxu Dev UI 展厅到 https://ui.xiaochengxu.dev
 
 .DESCRIPTION
   链路：Cloudflare DNS（* 泛解析）→ 香港 nginx(190.92.241.251) → frps :20072 → mf01 zhai-frpc
