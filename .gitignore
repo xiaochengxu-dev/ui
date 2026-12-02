@@ -8,6 +8,8 @@ desktop.ini
 # 本地临时产物（截图、探针、发布打包临时目录）
 .tmp-shots/
 .tmp/
+.screenshots/
+.trae-html-share-packages/
 *.log
 
 # Node（本仓无依赖，仅防御性忽略）
