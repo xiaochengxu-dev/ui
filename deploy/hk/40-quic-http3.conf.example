@@ -1,8 +1,8 @@
 # =============================================================================
-# HTTP/3（QUIC）· 香港边缘 ui.xiaozhai.dev 的 server 块增量
+# HTTP/3（QUIC）· 香港边缘 ui.xiaochengxu.dev 的 server 块增量
 #
 # 状态：**2026-12-01 已应用**（见同目录 README.md 的应用记录与回滚命令）。
-# 这是「片段」不是完整 vhost：它是边缘 hk/xiaozhai.dev.conf 里 server 块的两处增量。
+# 这是「片段」不是完整 vhost：它是边缘 hk/xiaochengxu.dev.conf 里 server 块的两处增量。
 # 本仓的自动发布链路**不包含**这个文件（边缘是共享机器，人工执行）。
 #
 # 前置条件（2026-12-01 已逐条实测满足）：
@@ -21,10 +21,10 @@ server {
     # --- 新增：QUIC 监听（复用已存在的 UDP 443 套接字，reload 即可生效，不必重启容器）---
     listen 443 quic;
 
-    server_name xiaozhai.dev *.xiaozhai.dev;
+    server_name xiaochengxu.dev *.xiaochengxu.dev;
 
-    ssl_certificate     /etc/nginx/certs/xiaozhai.dev.fullchain.pem;
-    ssl_certificate_key /etc/nginx/certs/xiaozhai.dev.key;
+    ssl_certificate     /etc/nginx/certs/xiaochengxu.dev.fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/xiaochengxu.dev.key;
     ssl_protocols       TLSv1.2 TLSv1.3;   # QUIC 走 TLS1.3，这条必须有
 
     # --- 新增：向浏览器宣告 h3 ---

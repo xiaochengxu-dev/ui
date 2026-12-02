@@ -2,7 +2,7 @@
 # =============================================================================
 # tools/deploy/install-server.sh —— 在 mf01 上落地部署入口（应急通道），并授权 / 撤销临时公钥
 #
-# 日常发布走 webhook（GitHub → webhook.xiaozhai.dev → mf01），**不需要任何 SSH 密钥**；
+# 日常发布走 webhook（GitHub → webhook.xiaochengxu.dev → mf01），**不需要任何 SSH 密钥**；
 # 这里的能力只用于应急：某次要绕过 webhook、从一台外来机器直接发布时，才临时授权一把公钥。
 #
 # 幂等，可重复执行；写 /etc/ssh/ 的部分需要 sudo。

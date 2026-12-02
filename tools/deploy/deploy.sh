@@ -31,7 +31,7 @@ SITE_ROOT="${XUI_SITE_ROOT:-$HOME/zhai-demo/nginx/html/ui}"
 CONF_DIR="${XUI_CONF_DIR:-$HOME/zhai-demo/nginx/conf.d}"
 CONF_NAME="${XUI_DOMAIN_CONF:-90-ui.conf}"
 CONTAINER="${XUI_CONTAINER:-zhai-demo-router}"
-DOMAIN="${XUI_DOMAIN:-ui.xiaozhai.dev}"
+DOMAIN="${XUI_DOMAIN:-ui.xiaochengxu.dev}"
 LOCAL_ORIGIN="${XUI_LOCAL_ORIGIN:-http://127.0.0.1:8088}"
 LOCKFILE="${XUI_LOCK:-$HOME/.xui-deploy.lock}"
 

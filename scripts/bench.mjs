@@ -8,7 +8,7 @@
  *
  * 用法：
  *   node scripts/bench.mjs                          # 自动起本地服务(:4199)测一遍
- *   node scripts/bench.mjs --url https://ui.xiaozhai.dev   # 测线上
+ *   node scripts/bench.mjs --url https://ui.xiaochengxu.dev   # 测线上
  *   node scripts/bench.mjs --json .tmp/after.json --label after
  *   node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
  *

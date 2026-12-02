@@ -114,7 +114,7 @@ node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 复测命令：
 
 ```powershell
-node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
+node scripts/bench.mjs --url https://ui.xiaochengxu.dev --label prod-after
 ```
 
 ---
@@ -180,19 +180,19 @@ node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
 - 侦察结论：香港边缘是容器 `nginx-edge`（`nginx:1.30.7-alpine`，`--network host`），
   **编译带 `--with-http_v3_module`**；同机 `00-sites.conf` / `00-sites-com.conf` 早在
   2026-11-22 就全量开了 h3，日志里已有真实 `HTTP/3.0` 请求 → **UDP 443 端到端可达、
-  安全组不用改**；唯一漏网的就是 `xiaozhai.dev.conf`（2026-11-03 写的，早于 H3 上线）。
+  安全组不用改**；唯一漏网的就是 `xiaochengxu.dev.conf`（2026-11-03 写的，早于 H3 上线）。
 - 改动：只给它加两行（`listen 443 quic;` + `add_header Alt-Svc 'h3=":443"; ma=3600' always;`），
   与边缘其它站点同口径（`ma=3600`、不加 `reuseport`、共享既有 UDP 443 套接字）。
 - 生效方式：备份 → `docker exec nginx-edge nginx -t` → `nginx -s reload`
   （**无需重启容器**：UDP 套接字已由其它 server 块创建，reload 直接复用）。
-  备份：`/etc/nginx/conf.d/xiaozhai.dev.conf.bak-h3-20261201-135945`。
+  备份：`/etc/nginx/conf.d/xiaochengxu.dev.conf.bak-h3-20261201-135945`。
 - 验证：`nginx -T` 生效配置里能看到这两行（第 2640 / 2656 行）；
-  外网 `curl -I https://ui.xiaozhai.dev/showcase/` 返回 `Alt-Svc: h3=":443"; ma=3600`；
+  外网 `curl -I https://ui.xiaochengxu.dev/showcase/` 返回 `Alt-Svc: h3=":443"; ma=3600`；
   同边缘三个 vhost 冒烟 200/302/404 正常，无回归。
 - 客户端侧：本机与无头浏览器都走 **TCP-only 代理**，Chromium 不会用 QUIC
   （抓 `udp port 443` 为 0 包），所以"看不到 h3"是客户端环境限制；
   真机 Chrome 用 DevTools → Network → **Protocol** 列确认（首次仍 h2，下一次新连接升 h3）。
-- 源文件同步：私有运维仓 `qcloud/xiaozhai-dev/hk/xiaozhai.dev.conf` 已同步
+- 源文件同步：私有运维仓 `qcloud/xiaozhai-dev/hk/xiaochengxu.dev.conf` 已同步
   （sha256 `6cb3d5e6…`，与线上一致），否则下次照 RUNBOOK `scp` 会把 H3 覆盖掉。
 
 ---
@@ -219,7 +219,7 @@ node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod-after
 1. **HTTP/3 已在边缘启用**（2026-12-01，见 §五 P3 与 deploy/hk/README.md）。
    客户端侧请用真机 Chrome 的 Protocol 列确认；本机/无头浏览器走 TCP-only 代理，不会用 QUIC。
 2. **已发布**：`8d16cf2` 已由 webhook 部署上线（见 §四）。后续再改，push 即发布；
-   发布后跑 `node scripts/bench.mjs --url https://ui.xiaozhai.dev` 复核。
+   发布后跑 `node scripts/bench.mjs --url https://ui.xiaochengxu.dev` 复核。
 3. **`?v=` 让 HTML 每次发布都变**（本来就变），所以 HTML 的 304 无法消除 —— 这是自动刷新的代价，认了。
 4. **brotli 没上**：官方 nginx 镜像不带 `ngx_brotli`，gzip 已经拿到 75%，再上 brotli 只多省 ~11 KB，
    不值得为此换镜像。真要上，预压缩 `.br` + `brotli_static on`（需要模块）。
@@ -236,7 +236,7 @@ node scripts/bench.mjs --json .tmp/perf/after-local.json --label after
 node scripts/bench.mjs --compare .tmp/perf/before-local.json .tmp/perf/after-local.json
 
 # 2) 线上：同一份基准打公网
-node scripts/bench.mjs --url https://ui.xiaozhai.dev --label prod
+node scripts/bench.mjs --url https://ui.xiaochengxu.dev --label prod
 
 # 3) nginx 层（本文 §三 的测法）：起两个临时实例，跑完即销毁
 #    - 同一份站点副本，root 指向 /tmp/xui-verify/site/ui

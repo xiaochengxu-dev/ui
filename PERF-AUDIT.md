@@ -1,4 +1,4 @@
-# 性能审计 · ui.xiaozhai.dev（缓存 / 压缩 / HTTP3 / PWA）
+# 性能审计 · ui.xiaochengxu.dev（缓存 / 压缩 / HTTP3 / PWA）
 
 > 采样时间：2026-12-01 · 采样点：本机（Windows）→ 公网 → 香港 190.92.241.251
 > 这是一份工作笔记，不进发布白名单（`deploy.sh` 只打包 css/js/locales/tokens/showcase），不影响线上.
@@ -157,7 +157,7 @@ server {
 端到端压缩都是关的。校验方式：
 
 ```powershell
-curl.exe -sS -o NUL -D - -H "Accept-Encoding: gzip, deflate, br" https://ui.xiaozhai.dev/showcase/
+curl.exe -sS -o NUL -D - -H "Accept-Encoding: gzip, deflate, br" https://ui.xiaochengxu.dev/showcase/
 # 期望出现 Content-Encoding，实际没有 → 明文 288 KB 全量下发
 ```
 
@@ -404,23 +404,23 @@ HTML → xui.css（1 RTT，211→350 ms）→ 6 个 import（再 1 RTT，→ ~45
 
 ```powershell
 # 1) 压缩（P0-1）
-curl.exe -sS -o NUL -D - -H "Accept-Encoding: gzip" https://ui.xiaozhai.dev/css/components.css |
+curl.exe -sS -o NUL -D - -H "Accept-Encoding: gzip" https://ui.xiaochengxu.dev/css/components.css |
   Select-String 'Content-Encoding|Content-Length'
 # 期望：Content-Encoding: gzip，Content-Length 从 48977 → ~8000
 
 # 2) 长缓存（P0-2）
-curl.exe -sS -o NUL -D - "https://ui.xiaozhai.dev/css/components.css?v=$(curl.exe -sS https://ui.xiaozhai.dev/.build-info)" |
+curl.exe -sS -o NUL -D - "https://ui.xiaochengxu.dev/css/components.css?v=$(curl.exe -sS https://ui.xiaochengxu.dev/.build-info)" |
   Select-String 'Cache-Control'
 # 期望：public, max-age=31536000, immutable
 # 反向断言（必须还是 no-cache，否则外部直接引 xui.css 的项目会拿一年旧样式）：
-curl.exe -sS -o NUL -D - https://ui.xiaozhai.dev/css/components.css | Select-String 'Cache-Control'
+curl.exe -sS -o NUL -D - https://ui.xiaochengxu.dev/css/components.css | Select-String 'Cache-Control'
 
 # 3) @import 瀑布（P1-1）
-curl.exe -sS https://ui.xiaozhai.dev/showcase/ | Select-String '<link rel="stylesheet"'
+curl.exe -sS https://ui.xiaochengxu.dev/showcase/ | Select-String '<link rel="stylesheet"'
 # 期望：7 条直链，HTML 里不再出现 css/xui.css
 
 # 4) HTTP/3（P3）
-curl.exe -sS -o NUL -D - https://ui.xiaozhai.dev/ | Select-String 'alt-svc'
+curl.exe -sS -o NUL -D - https://ui.xiaochengxu.dev/ | Select-String 'alt-svc'
 # 或 Chrome DevTools → Network → 列 "Protocol" 显示 h3
 ```
 

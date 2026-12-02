@@ -222,7 +222,7 @@ function Save-OgCard {
   $rule = New-Object System.Drawing.Pen ([System.Drawing.ColorTranslator]::FromHtml("#23272F")), ([single]1)
   $g.DrawLine($rule, 80, 528, 1120, 528)
   $rule.Dispose()
-  $g.DrawString("ui.xiaozhai.dev", $fUrl, $accent, (New-Object System.Drawing.PointF 80, 552))
+  $g.DrawString("ui.xiaochengxu.dev", $fUrl, $accent, (New-Object System.Drawing.PointF 80, 552))
 
   $right = New-Object System.Drawing.StringFormat
   $right.Alignment = [System.Drawing.StringAlignment]::Far

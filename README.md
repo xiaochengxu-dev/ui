@@ -4,7 +4,7 @@
 
 面向 **文本编辑器 / IDE、视频编辑器 / NLE、聊天工具、网盘 / 文件管理器、常驻迷你小窗** 等多形态软件，**零外部依赖、零构建即可使用**（支持直接 `file://` 打开、WebView2 / wry / Tauri / Electron / 任意现代 Web 框架）。
 
-- **在线展厅**：<https://ui.xiaozhai.dev/>（全部组件与 4 类软件场景可交互）
+- **在线展厅**：<https://ui.xiaochengxu.dev/>（全部组件与 4 类软件场景可交互）
 - **源码**：<https://github.com/xiaozhai-dev/ui>
 
 ---
@@ -51,10 +51,10 @@ xiaozhai-dev-ui/
 │   └── og.png               # 1200×630 链接预览卡（og:image / twitter:image）
 ├── deploy/
 │   ├── xiaozhai/
-│   │   └── 90-ui.conf       # ui.xiaozhai.dev 的 nginx vhost（mf01 演示分发层）
+│   │   └── 90-ui.conf       # ui.xiaochengxu.dev 的 nginx vhost（mf01 演示分发层）
 │   └── hk/                  # 香港边缘的 HTTP/3 落地说明（本仓不自动发布，需人工执行）
 ├── tools/
-│   ├── deploy-xiaozhai.ps1  # 发布到 https://ui.xiaozhai.dev（打包 → scp → 原子替换 → reload → 验证）
+│   ├── deploy-xiaozhai.ps1  # 发布到 https://ui.xiaochengxu.dev（打包 → scp → 原子替换 → reload → 验证）
 │   └── gen-icons.ps1        # 图标 / 分享卡生成器（GDI+，零依赖）
 └── LICENSE                  # MIT
 ```
@@ -172,7 +172,7 @@ npm run ci
 
 # 加载基准：请求数 / 过线字节 / 样式表串行层数 / 重复访问回源数（改前改后各跑一次即可对比）
 npm run bench
-node scripts/bench.mjs --url https://ui.xiaozhai.dev   # 直接量线上
+node scripts/bench.mjs --url https://ui.xiaochengxu.dev   # 直接量线上
 node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 ```
 
@@ -181,7 +181,7 @@ node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 
 ---
 
-## 发布与 CI/CD（<https://ui.xiaozhai.dev>）
+## 发布与 CI/CD（<https://ui.xiaochengxu.dev>）
 
 线上展厅是**纯静态托管**，无构建步骤：`css/`、`js/`、`locales/`、`tokens/`、`showcase/` 原样下发。
 所以「构建」只是打包，「发布」= 换目录 + reload。
@@ -196,7 +196,7 @@ git push origin main        # 就这样
 
 ```
 GitHub push
-  → https://webhook.xiaozhai.dev/hooks/github      香港 nginx（*.xiaozhai.dev 泛域证书，只放行 /hooks/）
+  → https://webhook.xiaochengxu.dev/hooks/github      香港 nginx（*.xiaochengxu.dev 泛域证书，只放行 /hooks/）
   → frps :20073 → mf01 zhai-frpc → 127.0.0.1:9091  现成隧道，服务器不需要公网入站
   → webhookd      校验签名 → 按 repo+branch 过滤 → 同 sha 去重 → 入队（**只入队，不执行**）
   → webhook-worker 串行认领 → projects/xiaozhai-ui.sh
@@ -208,7 +208,7 @@ GitHub push
 1. **门禁**：`node scripts/verify.mjs` + `node scripts/ci-check.mjs`（不绿不发布，线上保持不动）
 2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 全 sha / 构建时间 / 触发者 / delivery）
 3. **落地**（本仓 `tools/deploy/deploy.sh`，与本地手工发布同一份）：包内容校验 → 原子 rename 换目录（旧版本留 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `.build-info` commit 比对）
-4. **公网自校验**：`/` 必须 302 到 `https://ui.xiaozhai.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
+4. **公网自校验**：`/` 必须 302 到 `https://ui.xiaochengxu.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
 
 任何一步失败都会**整体回滚**（站点目录 + vhost 一起还原并 reload），不会留下「文件换了但没生效」的中间态。
 
@@ -302,7 +302,7 @@ mv ~/zhai-demo/nginx/html/ui.prev ~/zhai-demo/nginx/html/ui \
 
 1. 服务器：`mf01:~/webhook/.env`（600）里有 `HOOK_SECRET_XIAOZHAI_UI=<随机串>`
    （`~/webhook/tools/install-server.sh` 会给注册表里缺 secret 的项目自动生成）
-2. GitHub：仓库 Settings → Webhooks → `https://webhook.xiaozhai.dev/hooks/github`，
+2. GitHub：仓库 Settings → Webhooks → `https://webhook.xiaochengxu.dev/hooks/github`，
    事件只勾 **Push**，Content type `application/json`，Secret 填上面那串
 
 换 secret / 撤销：
@@ -331,7 +331,7 @@ sudo systemctl restart webhookd
 | 自动发布 | 私有仓 `xiaozhai-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
 | 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
 | 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
-| 溯源 | <https://ui.xiaozhai.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |
+| 溯源 | <https://ui.xiaochengxu.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |
 | 缓存 | HTML `no-cache`；css/js 带 `?v=<build-id>` 时一年 `immutable`，不带版本号仍 `no-cache`；图标族一周 |
 | 压缩 | mf01 vhost `gzip`（显式 `gzip_types` + `gzip_vary`）；实测 280.5 KB → 72.5 KB |
 | 离线 | `showcase/sw.js`（缓存名 = 构建号，导航 network-first）—— 见 [PERF-RESULTS.md](PERF-RESULTS.md) |

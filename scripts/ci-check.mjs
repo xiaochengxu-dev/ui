@@ -159,7 +159,7 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
     const confCode = conf.replace(/#[^\n]*/g, "");
 
     const rules = [
-      [/server_name\s+ui\.xiaozhai\.dev\s*;/, "server_name ui.xiaozhai.dev"],
+      [/server_name\s+ui\.xiaochengxu\.dev\s+ui\.xiaozhai\.dev\s*;/, "server_name ui.xiaochengxu.dev（旧域 ui.xiaozhai.dev 保留为别名）"],
       [/listen\s+127\.0\.0\.1:8088\s*;/, "只监听回环 127.0.0.1:8088"],
       [/absolute_redirect\s+off\s*;/, "absolute_redirect off（否则 302 会带内网端口 8088）"],
       [/root\s+\/usr\/share\/nginx\/html\/ui\s*;/, "root /usr/share/nginx/html/ui"],
