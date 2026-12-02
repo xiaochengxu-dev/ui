@@ -8,8 +8,8 @@
        配合 js/build.js 轮询 /.build-info，页面发现新版本会自己刷新。
        本地 `npm run serve` 会把它换成 dev-<hash>，改文件即触发刷新。 -->
   <meta name="xui-build-id" content="dev">
-  <title>Xiaozhai Dev UI — 通用桌面与 Web 设计系统</title>
-  <meta name="description" content="Xiaozhai Dev UI (XUI)：零依赖、零构建的高密度桌面与 Web 设计系统 —— 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
+  <title>Xiaochengxu Dev UI — 通用桌面与 Web 设计系统</title>
+  <meta name="description" content="Xiaochengxu Dev UI (XUI)：零依赖、零构建的高密度桌面与 Web 设计系统 —— 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
   <!-- 图标族：SVG 给现代浏览器，ICO 兜底老客户端，PNG 给 iOS / Android 主屏 -->
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
@@ -18,20 +18,20 @@
 
   <!-- 分享卡：微信 / Slack / Telegram / X 的链接预览。爬虫不解析相对路径，必须绝对 URL -->
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Xiaozhai Dev UI">
+  <meta property="og:site_name" content="Xiaochengxu Dev UI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="Xiaozhai Dev UI — 通用桌面与 Web 设计系统">
+  <meta property="og:title" content="Xiaochengxu Dev UI — 通用桌面与 Web 设计系统">
   <meta property="og:description" content="零依赖、零构建的高密度桌面与 Web 设计系统：明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
-  <meta property="og:url" content="https://ui.xiaochengxu.dev/showcase/">
-  <meta property="og:image" content="https://ui.xiaochengxu.dev/showcase/og.png">
+  <meta property="og:url" content="https://ui.xiaochengxu.dev/">
+  <meta property="og:image" content="https://ui.xiaochengxu.dev/og.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Xiaozhai Dev UI —— 通用高密度桌面 / Web 设计系统">
+  <meta property="og:image:alt" content="Xiaochengxu Dev UI —— 通用高密度桌面 / Web 设计系统">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Xiaozhai Dev UI — 通用桌面与 Web 设计系统">
+  <meta name="twitter:title" content="Xiaochengxu Dev UI — 通用桌面与 Web 设计系统">
   <meta name="twitter:description" content="零依赖、零构建的高密度桌面与 Web 设计系统：明暗双主题、6 套皮肤、3 档密度、3 档动效、i18n。">
-  <meta name="twitter:image" content="https://ui.xiaochengxu.dev/showcase/og.png">
+  <meta name="twitter:image" content="https://ui.xiaochengxu.dev/og.png">
 
   <!-- 样式：直接引 7 个文件，不再经过 css/xui.css 的 @import 链。
        @import 要多等一整轮 RTT（浏览器拿到 xui.css 才知道还有 6 个），实测占首绘 100ms+。
@@ -83,7 +83,7 @@
         <button type="button" class="xui-icon-btn is-sm xui-only-mobile" id="btn-mobile-nav" aria-label="Menu"></button>
         <div class="sc-brand">
           <span class="sc-brand-mark">X</span>
-          <span class="xui-t-small">Xiaozhai UI</span>
+          <span class="xui-t-small">Xiaochengxu UI</span>
           <span class="xui-badge is-accent xui-hide-mobile">v1.0</span>
         </div>
       </div>
@@ -176,7 +176,7 @@
               <div class="sc-section">
                 <div class="xui-row-wrap" style="justify-content: space-between;">
                   <div>
-                    <h1 class="xui-t-display" style="margin: 0 0 6px 0;" data-i18n="sc.hero.title">Xiaozhai Dev UI 系统</h1>
+                    <h1 class="xui-t-display" style="margin: 0 0 6px 0;" data-i18n="sc.hero.title">Xiaochengxu Dev UI 系统</h1>
                     <p class="xui-t-caption" style="margin: 0;" data-i18n="sc.hero.sub">
                       暗色优先 · 高密度桌面质感 · 五维正交（明暗 / 换皮 / 密度 / 动效 / 多语言）· 零外部依赖
                     </p>
@@ -429,7 +429,7 @@
                     <div class="xui-tree" id="editor-tree">
                       <button type="button" class="xui-tree-row" aria-expanded="true" style="--depth:0">
                         <span class="xui-tree-chevron" data-icon="chevronRight"></span>
-                        <span data-icon="folder"></span><span>xiaozhai-editor</span>
+                        <span data-icon="folder"></span><span>xiaochengxu-editor</span>
                       </button>
                       <div class="xui-tree-children is-open">
                         <button type="button" class="xui-tree-row is-active" data-editor-file="theme.ts" style="--depth:1">
@@ -645,7 +645,7 @@
                 <span class="xui-crumb-sep">/</span>
                 <button type="button" class="xui-crumb">Projects</button>
                 <span class="xui-crumb-sep">/</span>
-                <span class="xui-crumb is-current">Xiaozhai-Assets</span>
+                <span class="xui-crumb is-current">Xiaochengxu-Assets</span>
               </nav>
               <span class="xui-spacer"></span>
               <div class="xui-seg" id="drive-view-seg">

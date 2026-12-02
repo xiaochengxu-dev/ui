@@ -1,5 +1,5 @@
 /* ==========================================================================
- * Xiaozhai Dev UI · Service Worker
+ * Xiaochengxu Dev UI · Service Worker
  *
  * 职责只有一个：让「第二次打开」完全不回源，并且断网时还能看见东西。
  * 它**不负责**版本检测 —— 那是 js/build.js 轮询 /.build-info 的活。

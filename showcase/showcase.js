@@ -24,7 +24,7 @@
     "sc.meta.accent": "主色",
     "sc.meta.contrast": "对比度",
     "sc.meta.build": "构建",
-    "sc.hero.title": "Xiaozhai Dev UI 系统",
+    "sc.hero.title": "Xiaochengxu Dev UI 系统",
     "sc.hero.sub": "暗色优先 · 高密度桌面质感 · 五维正交（明暗 / 换皮 / 密度 / 动效 / 多语言）· 零外部依赖",
     "sc.btn.toast": "触发 Toast",
     "sc.btn.dialog": "打开 Dialog",
@@ -115,7 +115,7 @@
     "sc.meta.accent": "Accent",
     "sc.meta.contrast": "Contrast",
     "sc.meta.build": "Build",
-    "sc.hero.title": "Xiaozhai Dev UI System",
+    "sc.hero.title": "Xiaochengxu Dev UI System",
     "sc.hero.sub": "Dark-first · High-density desktop craft · 5 orthogonal axes (Theme / Skin / Density / Motion / i18n) · Zero dependencies",
     "sc.btn.toast": "Show Toast",
     "sc.btn.dialog": "Open Dialog",
@@ -590,7 +590,7 @@
       '}'
     ],
     "README.md": [
-      '<span class="sc-tok-kw"># Xiaozhai Editor</span>',
+      '<span class="sc-tok-kw"># Xiaochengxu Editor</span>',
       '',
       'Powered by <span class="sc-tok-str">@xiaochengxu-dev/ui</span> design tokens &amp; resizable split panes.',
       '- Supports <span class="sc-tok-str">compact</span> density for dense IDE layouts',
