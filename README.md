@@ -5,7 +5,7 @@
 面向 **文本编辑器 / IDE、视频编辑器 / NLE、聊天工具、网盘 / 文件管理器、常驻迷你小窗** 等多形态软件，**零外部依赖、零构建即可使用**（支持直接 `file://` 打开、WebView2 / wry / Tauri / Electron / 任意现代 Web 框架）。
 
 - **在线展厅**：<https://ui.xiaochengxu.dev/>（全部组件与 4 类软件场景可交互）
-- **源码**：<https://github.com/xiaozhai-dev/ui>
+- **源码**：<https://github.com/xiaochengxu-dev/ui>
 
 ---
 
@@ -203,7 +203,7 @@ GitHub push
   → 同步仓库 → 本仓门禁 → 打包 → tools/deploy/deploy.sh → 公网自校验
 ```
 
-流水线在私有仓 `xiaozhai-dev/webhook` 的 `projects/xiaozhai-ui.sh`，依次做：
+流水线在私有仓 `xiaochengxu-dev/webhook` 的 `projects/xiaozhai-ui.sh`，依次做：
 
 1. **门禁**：`node scripts/verify.mjs` + `node scripts/ci-check.mjs`（不绿不发布，线上保持不动）
 2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 全 sha / 构建时间 / 触发者 / delivery）
@@ -328,7 +328,7 @@ sudo systemctl restart webhookd
 | 站点根 | `mf01:~/zhai-demo/nginx/html/ui/`（容器内 `/usr/share/nginx/html/ui`） |
 | 上一版本 | `mf01:~/zhai-demo/nginx/html/ui.prev`（回滚用） |
 | vhost | `mf01:~/zhai-demo/nginx/conf.d/90-ui.conf`（本仓 `deploy/xiaozhai/90-ui.conf` 为唯一源） |
-| 自动发布 | 私有仓 `xiaozhai-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
+| 自动发布 | 私有仓 `xiaochengxu-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
 | 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
 | 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
 | 溯源 | <https://ui.xiaochengxu.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |

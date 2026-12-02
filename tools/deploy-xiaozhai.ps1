@@ -117,7 +117,7 @@ if ($commit) {
 }
 $buildInfo = [ordered]@{
   site     = "https://$Domain/"
-  repo     = "https://github.com/xiaozhai-dev/ui"
+  repo     = "https://github.com/xiaochengxu-dev/ui"
   commit   = "$commit$dirty"
   builtAt  = (Get-Date).ToString("yyyy-MM-ddTHH:mm:sszzz")
   deployer = "$env:USERNAME@$env:COMPUTERNAME"

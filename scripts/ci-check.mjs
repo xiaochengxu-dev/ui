@@ -260,7 +260,7 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
 
 /* 7. .build-info 字段口径与发布脚本一致 ----------------------------------- */
 {
-  // 发布入口：webhook 流水线（私有仓 xiaozhai-dev/webhook 的 projects/xiaozhai-ui.sh）
+  // 发布入口：webhook 流水线（私有仓 xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh）
   // 与本地 tools/deploy-xiaozhai.ps1，最终都写同一个 .build-info 并交给 tools/deploy/deploy.sh
   const fields = ["site", "repo", "commit", "builtAt", "deployer", "source"];
   const probes = [

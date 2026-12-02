@@ -592,7 +592,7 @@
     "README.md": [
       '<span class="sc-tok-kw"># Xiaozhai Editor</span>',
       '',
-      'Powered by <span class="sc-tok-str">@xiaozhai-dev/ui</span> design tokens &amp; resizable split panes.',
+      'Powered by <span class="sc-tok-str">@xiaochengxu-dev/ui</span> design tokens &amp; resizable split panes.',
       '- Supports <span class="sc-tok-str">compact</span> density for dense IDE layouts',
       '- Built-in <span class="sc-tok-str">Ctrl+K</span> command palette &amp; virtualized file lists'
     ]

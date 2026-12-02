@@ -8,7 +8,7 @@
 #     ssh USER@HOST 'bash ~/bin/xui-deploy deploy < /tmp/xui-site.tar.gz'
 #
 # 日常发布不走这里：GitHub push → webhook.xiaochengxu.dev → webhookd/worker → 私有仓
-# xiaozhai-dev/webhook 的 projects/xiaozhai-ui.sh 直接在服务器上跑部署，
+# xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh 直接在服务器上跑部署，
 # GitHub 侧不持有任何服务器凭据。
 #
 # stub 只做三件事：校验模式 → 把 stdin 的 tar.gz 解到与站点同盘的临时目录 →
