@@ -21,6 +21,16 @@ JSON 可解析、JS 过语法、nginx vhost 关键约定没被改坏、仓库里
 - `tokens/tokens.json` 是机器可读副本，门禁用它算 WCAG 对比度。
 - **两者要一起改**。`components.css` 里只消费 `var()`；写死色值会被 `verify.mjs` 直接挡下。
 
+## 发布时会被改写的东西（别对着源码找线上的样子）
+
+- **同源 CSS 会在部署期合并**：`build-ui.py` 组装完站点后跑
+  `webhook/projects/lib/common.sh` 的 `bundle_same_origin_css`，把 7 个 CSS 合成
+  `bundle/css-assets-*.css?v=<buildId>`（合并结果当场带版本号，所以仍是一年 immutable）。
+  **改 `css/*.css` 不用管这件事**，但看到线上只有一个 `<link>` 时别以为样式丢了。
+- **页面资源带 `?v=<buildId>`、manifest 图标也带**：由 `build-ui.py` 注入（图标不版本化的话，
+  改图标后已装桌面的图标最多旧 7 天）。**版本身份**是 `/build.json`（`no-store`），
+  页面轮询它自动换版（`js/build.js`）。
+
 ## 下游
 
 `netdisk/web/vendor/xui/` 是按 commit 原样复制的副本，带 `VENDOR.json` 记录 commit 与文件清单。
