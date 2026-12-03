@@ -101,14 +101,14 @@ docker exec nginx-edge nginx -t && docker exec nginx-edge nginx -s reload
 ## 6. 源文件同步（重要）
 
 边缘的真实源文件是私有运维仓 `qcloud/xiaozhai-dev` 里的
-[`hk/xiaochengxu.dev.conf`](../../../)（本机 `D:/xiaochengxu.dev/qcloud/xiaozhai-dev/hk/xiaochengxu.dev.conf`），
+[`hk/xiaochengxu.dev.conf`](../../../)（本机 `D:/xiaozhai.dev/qcloud/xiaozhai-dev/hk/xiaochengxu.dev.conf`），
 `scp` 过去就生效。**本次已同步该副本**（sha256 `6cb3d5e6…`，与线上一致），
 否则下次照 RUNBOOK 从仓库 `scp` 会把 H3 又覆盖掉。
 
 同步命令（下次改完照这个走）：
 
 ```bash
-cd D:/xiaochengxu.dev/qcloud
+cd D:/xiaozhai.dev/qcloud
 scp -i autional-hk/autional.pem xiaozhai-dev/hk/xiaochengxu.dev.conf \
     root@190.92.241.251:/etc/nginx/conf.d/xiaochengxu.dev.conf
 ssh -i autional-hk/autional.pem root@190.92.241.251 \
