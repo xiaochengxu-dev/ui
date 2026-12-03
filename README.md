@@ -63,7 +63,7 @@ xiaozhai-dev-ui/
 > `icon-192/512.png`、`icon-maskable-512.png`、`og.png` 全部由 `tools/gen-icons.ps1` 按同一套几何
 > （32 网格 / 圆角 7 / X 笔画 3.4 / 强调色 `#FF7A45`）生成 —— 二进制不进「手改」流程。
 >
-> 改图形只改 SVG，再跑 `pwsh -File tools/gen-icons.ps1` 重生成。`npm run ci` 会校验 manifest 里声明的
+> 改图形只改 SVG，再跑 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/gen-icons.ps1` 重生成。`npm run ci` 会校验 manifest 里声明的
 > 尺寸和 PNG 实际像素是否一致、maskable 是否存在、`og.png` 是不是 1200×630，改漏一个就红。
 
 ---
