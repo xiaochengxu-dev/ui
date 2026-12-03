@@ -125,7 +125,7 @@
   border: 2px solid currentColor;
   border-right-color: transparent;
   display: inline-block;
-  animation: xui-spin 720ms linear infinite;
+  animation: xui-spin var(--d-spin) linear infinite;
 }
 
 /* Icon Button */
@@ -511,7 +511,7 @@
 .xui-dot.is-success { background: var(--success); }
 .xui-dot.is-warn { background: var(--warn); }
 .xui-dot.is-danger { background: var(--danger); }
-.xui-dot.is-pulse { animation: xui-pulse-dot 1.8s ease-in-out infinite; }
+.xui-dot.is-pulse { animation: xui-pulse-dot var(--d-pulse) ease-in-out infinite; }
 
 .xui-kbd {
   display: inline-flex;
@@ -940,7 +940,7 @@
 
 .xui-progress.is-indeterminate .xui-progress-fill {
   width: 45%;
-  animation: xui-progress-indeterminate 1.4s var(--ease) infinite;
+  animation: xui-progress-indeterminate var(--d-indeterminate) var(--ease) infinite;
 }
 
 /* ---------- 11. Timeline Tracks (Video Editor / Audio DAW) ---------- */

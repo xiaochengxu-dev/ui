@@ -148,6 +148,11 @@
   --d-slow: 320ms;
   --d-exit: 140ms;
   --d-skeleton: 1400ms;
+  /* 循环/状态动效单独成 token：它们不受「交互 ≤ 500ms」约束，但必须能被档位控制
+   * （spinner 与不确定进度是状态反馈，减弱档仍需可读；脉动/扫光是装饰，减弱档停掉）。 */
+  --d-spin: 720ms;
+  --d-indeterminate: 1400ms;
+  --d-pulse: 1800ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -413,6 +418,7 @@
   --d-base: 140ms;
   --d-slow: 200ms;
   --d-exit: 90ms;
+  --d-skeleton: 1800ms;
   --ease-spring: cubic-bezier(0.2, 0, 0, 1);
   --motion-scale: 0.5;
   --press-scale: 0.99;
@@ -435,13 +441,18 @@
 }
 
 :root[data-motion="none"] {
-  /* 无动效：时长归零，配合 motion.css 的 animation/transition: none。 */
+  /* 无动效：时长归零，配合 motion.css 的 animation/transition: none。
+   * 循环 token 也归零；spinner / 不确定进度由 motion.css 的例外规则重新给固定值。 */
   --d-instant: 0ms;
   --d-fast: 0ms;
   --d-switch: 0ms;
   --d-base: 0ms;
   --d-slow: 0ms;
   --d-exit: 0ms;
+  --d-skeleton: 0ms;
+  --d-spin: 0ms;
+  --d-indeterminate: 0ms;
+  --d-pulse: 0ms;
   --motion-scale: 0;
   --press-scale: 1;
   --hover-lift: 0px;

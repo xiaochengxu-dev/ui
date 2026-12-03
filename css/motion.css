@@ -175,6 +175,14 @@
   }
 }
 
+/* 「减弱」档：装饰性循环（只营造氛围、不承载状态）停掉；
+ * 状态反馈（spinner / 不确定进度 / 长按进度）继续，它们本来就跑得慢。
+ */
+:root[data-motion="reduced"] .xui-dot.is-pulse,
+:root[data-motion="reduced"] .xui-skeleton::after {
+  animation: none !important;
+}
+
 /* ---------- Essential Motion：只在「无动效」档保留状态反馈 ----------
  * 例外三样：加载圆环、不确定进度条、长按进度条（`.xui-hold-fill` 在上面被排除，
  * 保留 JS 内联的进度过渡）。「减弱」档本身就有 30–80ms 的反馈，不需要这层例外。

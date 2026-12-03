@@ -183,9 +183,12 @@ if (isNaN(subtleDur.exit)) fail('tokens.css [data-motion="subtle"] is missing --
 else if (subtleDur.exit > subtleDur.base) fail(`R-MOTION-01 [subtle] — --d-exit (${subtleDur.exit}ms) > --d-base (${subtleDur.base}ms)`);
 else pass(`R-MOTION-01 [subtle] — exit ${subtleDur.exit}ms <= enter ${subtleDur.base}ms`);
 
-const slowTokens = Object.entries(baseDur).filter(([k, v]) => k !== "skeleton" && v > 500);
+// 循环/状态动效不受「交互 ≤ 500ms」约束：它们是氛围或加载反馈，
+// 但要能被档位控制（spinner / 不确定进度 / 脉动 / 骨架扫光各有 token）。
+const LOOP_TOKENS = ["skeleton", "spin", "indeterminate", "pulse"];
+const slowTokens = Object.entries(baseDur).filter(([k, v]) => !LOOP_TOKENS.includes(k) && v > 500);
 if (slowTokens.length) fail(`R-MOTION-02 — repeatable motion over 500ms: ${slowTokens.map(([k, v]) => `--d-${k}=${v}ms`).join(", ")}`);
-else pass(`R-MOTION-02 — all interaction tokens <= 500ms (--d-skeleton exempt)`);
+else pass(`R-MOTION-02 — all interaction tokens <= 500ms (loop tokens exempt: ${LOOP_TOKENS.join("/")})`);
 
 const motionCss = fs.readFileSync(path.join(ROOT, "css", "motion.css"), "utf8");
 const reducedBlocks = [
