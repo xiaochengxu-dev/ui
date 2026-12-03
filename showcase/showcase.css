@@ -368,15 +368,23 @@
  * 只在宿主注入 chrome.frameless 时由页尾脚本点亮（html[data-frameless="1"]）；
  * 浏览器里不显示、不占位。顶部空白是拖动区，边缘是原生 resize 热区。 */
 .sc-winbar { display: none; }
+/* 窗控钉在标题区右上角（不参与 flex 换行）：顶栏会换行，跟着换行就会「飘到工具栏中间」。
+ * 右侧留出一条 gutter，避免工具条内容顶到窗控底下。 */
+:root[data-frameless="1"] .sc-topbar {
+  position: relative;
+  padding-right: calc(var(--s-4) + 104px);
+}
 :root[data-frameless="1"] .sc-winbar {
   display: flex;
   align-items: center;
-  gap: var(--s-0-5);
-  margin-left: var(--s-2);
+  gap: 2px;
+  position: absolute;
+  top: var(--s-1-5);
+  right: var(--s-2);
 }
 .sc-winbar-btn {
-  width: 30px;
-  height: 26px;
+  width: 34px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
