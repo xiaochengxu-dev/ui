@@ -19,8 +19,8 @@
  * ========================================================================== */
 "use strict";
 
-var BUILD_ID = "__BUILD_ID__";
-var CACHE_NAME = "xui-" + BUILD_ID;
+const VERSION = "__BUILD_ID__"; /* 行首、单独一行：全站统一的版本常量，发布时注入 */
+var CACHE_NAME = "xui-" + VERSION;
 var BUILD_INFO_PATH = "/build.json";
 var ASSET_RE = /\.(?:css|js|mjs|json|svg|png|ico|webmanifest|woff2)$/i;
 
@@ -96,7 +96,7 @@ self.addEventListener("fetch", function (event) {
 
   /* 规矩 3 的落实：带宽版本号且不是本次构建 → 放行走网络（旧标签页），不写进新缓存 */
   var version = url.searchParams.get("v");
-  if (version && version !== BUILD_ID) return;
+  if (version && version !== VERSION) return;
 
   /* 版本化静态资源：cache-first（URL 本身带版本，命中即可信） */
   event.respondWith(

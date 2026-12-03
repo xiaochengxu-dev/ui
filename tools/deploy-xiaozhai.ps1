@@ -241,7 +241,7 @@ if ($versionedRefs -lt 7) {
 }
 
 $swBody = (& curl.exe -sS --max-time 20 "https://$Domain/showcase/sw.js")
-if ($swBody -match 'var BUILD_ID = "([^"]*)"') {
+if ($swBody -match 'const VERSION = "([^"]*)"') {
   $swId = $Matches[1]
   Write-Host ("  public sw.js BUILD_ID -> {0}" -f $swId)
   if ($swId -eq "__BUILD_ID__" -or $swId -eq "") {

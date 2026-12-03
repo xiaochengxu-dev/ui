@@ -102,7 +102,7 @@ node scripts/bench.mjs --compare .tmp/before.json .tmp/after.json
 /css/components.css?v=8d16cf2@2026-12-01T05:51:19Z
   → 200 · Cache-Control: public, max-age=31536000, immutable · Content-Encoding: gzip · Vary: Accept-Encoding
 /css/components.css                       → 200 · Cache-Control: no-cache（外部直引安全）
-/showcase/sw.js                           → var BUILD_ID = "8d16cf2@2026-12-01T05:51:19Z"
+/showcase/sw.js                           → const VERSION = "8d16cf2@2026-12-01T05:51:19Z"
 /showcase/ 页面                            → meta build-id = 8d16cf2@2026-12-01T05:51:19Z · 14 个 ?v= 引用 · defer 7 个 · 不再引 xui.css
 /showcase/og.png                          → Cache-Control: public, max-age=604800
 ```

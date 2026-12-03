@@ -322,7 +322,7 @@ page_versioned() { # 页面里带版本的 css/js 引用数是否达标（直链
 }
 sw_build_id() { # -> sw.js 里注入的构建号
   curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/sw.js" 2>/dev/null \
-    | sed -n 's/.*var BUILD_ID = "\([^"]*\)".*/\1/p' | head -1 || true
+    | sed -n 's/.*const VERSION = "\([^"]*\)";.*/\1/p' | head -1 || true
 }
 
 retry_until "gzip /css/components.css" "gzip" encoding_local "/css/components.css" \
