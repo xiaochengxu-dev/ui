@@ -17,9 +17,9 @@ xiaozhai-dev-ui/
 │   └── tokens.json          # 机器可读令牌源（DTCG 风格：双主题 + 6套皮肤 + 间距/排版/动效/层级）
 ├── css/
 │   ├── xui.css              # 一站式入口（按层叠顺序导入全部样式）
-│   ├── tokens.css           # 全部 CSS 变量（暗色默认 / 白天 / 6皮肤 / 3密度 / 3动效档位）
+│   ├── tokens.css           # 全部 CSS 变量（暗色默认 / 白天 / 6皮肤 / 3密度 / 4动效档位）
 │   ├── reset.css            # 重置、焦点环、桌面滚动条、排版工具类
-│   ├── motion.css           # 克制的动效曲线与微交互动画 + 减弱动效兜底
+│   ├── motion.css           # 克制的动效曲线与微交互动画 + 减弱/无动效兜底
 │   ├── layout.css           # 应用壳、标题栏、活动栏、可折叠侧栏、状态栏、拖拽分栏 SplitPane
 │   ├── components.css       # 21 类高频通用组件（全部严格消费 var() 令牌）
 │   └── responsive.css       # 4 档响应式断点 + @container 容器查询适配
@@ -77,7 +77,7 @@ xiaozhai-dev-ui/
 | **明暗主题** | `data-theme` | 默认 `dark` / `light`（JS 支持 `system` 跟随系统） | 昼夜切换，白天模式下各皮肤自动校准至 WCAG AA ≥ 4.5:1 |
 | **主题皮肤** | `data-skin` | `amber`（默认） / `jade` / `azure` / `violet` / `crimson` / `slate` / `custom` | 品牌换皮；`slate` 为中性灰，适合视频调色/修图避免干扰画面；`custom` 支持任意 Hex 自动派生色阶与前景色 |
 | **信息密度** | `data-density` | `compact` / `default` / `comfortable` | 编辑器 & 视频剪辑用 `compact`；网盘 & 聊天用 `default`；触控/平板用 `comfortable` |
-| **动效档位** | `data-motion` | `full`（默认） / `subtle` / `reduced` | 兼顾顺滑微交互与低延迟/无障碍需求，自动尊重系统 `prefers-reduced-motion` |
+| **动效档位** | `data-motion` | `full`（默认） / `subtle` / `reduced`（短而轻） / `none`（无动效） | 兼顾顺滑微交互与低延迟/无障碍需求；系统 `prefers-reduced-motion` 时默认落到 `none`，用户显式选择始终优先 |
 | **多语言** | `lang` & `dir` | `zh-CN` / `en-US` / 任意注册语言（自动识别 RTL） | 声明式 `data-i18n` 绑定 + 文件大小/时长/时间码格式化 |
 
 ---

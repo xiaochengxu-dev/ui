@@ -30,7 +30,7 @@
 
   var VALID_MODES = ["dark", "light", "system"];
   var VALID_DENSITIES = ["compact", "default", "comfortable"];
-  var VALID_MOTIONS = ["full", "subtle", "reduced"];
+  var VALID_MOTIONS = ["full", "subtle", "reduced", "none"];
 
   /* ---------- Color Science Utilities (Hex / RGB / HSL / WCAG Contrast) ---------- */
   function normalizeHex(hex) {
@@ -191,7 +191,7 @@
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      return "reduced";
+      return "none";
     }
     return state.motion;
   }

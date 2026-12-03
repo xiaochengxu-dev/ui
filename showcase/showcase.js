@@ -273,7 +273,7 @@
 
     // Motion segmented control
     ctrlMotion.innerHTML = "";
-    ["full", "subtle", "reduced"].forEach(function (m) {
+    ["full", "subtle", "reduced", "none"].forEach(function (m) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "xui-seg-item" + (st.motion === m ? " is-active" : "");

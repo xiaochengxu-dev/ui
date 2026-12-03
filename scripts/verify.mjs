@@ -189,7 +189,7 @@ else pass(`R-MOTION-02 — all interaction tokens <= 500ms (--d-skeleton exempt)
 
 const motionCss = fs.readFileSync(path.join(ROOT, "css", "motion.css"), "utf8");
 const reducedBlocks = [
-  extractBlock(motionCss, /:root\[data-motion="reduced"\]\s*\*/),
+  extractBlock(motionCss, /:root\[data-motion="none"\]\s*\*/),
   extractBlock(motionCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/),
 ];
 const reducedOk = reducedBlocks.every(

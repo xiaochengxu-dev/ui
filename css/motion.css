@@ -147,19 +147,19 @@
   animation: xui-spin 760ms linear infinite;
 }
 
-/* Reduced Motion Contract: explicit data-motion="reduced" OR OS setting
- * (unless the user explicitly picked a tier — `data-motion-explicit="1"`).
+/* Reduced Motion Contract: `data-motion="none"`（无动效）或系统 prefers-reduced-motion
+ * （且用户没有显式选过档位 — `data-motion-explicit="1"`）。
  *
- * 选择器豁免的是「显式选择」，不是只豁免 full：否则系统 reduce 时选「轻柔」会被一起
- * 吞掉（2026-12-03 修）。
+ * 档位语义：完整 / 轻柔 / 减弱（短而轻，仍有反馈）/ 无动效（真的一点不动）。
+ * 系统「减少动效」时默认落到「无动效」，用户显式选任何一档都以用户为准。
  *
- * 减弱档直接 `none`，不是 `0.01ms`：那种写法只是为了让等 `transitionend` 的代码能收到
- * 事件，视觉上跟没有一样，却在每次交互里留一帧动画与一次合成层提交。这里的几个退场
- * 生命周期都自带 `afterTransition()` 的 48ms 兜底，`none` 不会卡住卸载。
+ * 用 `animation: none / transition: none` 而不是 0.01ms：后者只是为了让等
+ * `transitionend` 的代码能收到事件，视觉上等于没有，却仍留一帧动画与合成层提交。
+ * 退场生命周期有 `afterTransition()` 的 48ms 兜底，`none` 不会卡住卸载。
  */
-:root[data-motion="reduced"] *:not(.xui-hold-fill),
-:root[data-motion="reduced"] *:not(.xui-hold-fill)::before,
-:root[data-motion="reduced"] *:not(.xui-hold-fill)::after {
+:root[data-motion="none"] *:not(.xui-hold-fill),
+:root[data-motion="none"] *:not(.xui-hold-fill)::before,
+:root[data-motion="none"] *:not(.xui-hold-fill)::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
@@ -175,19 +175,18 @@
   }
 }
 
-/* ---------- Essential Motion：状态反馈之外，一切静止 ----------
- * 例外只保留「读状态」必须动的三样：加载圆环、不确定进度条、长按进度条
- * （`.xui-hold-fill` 在上面被排除，保留 JS 内联的进度过渡）。
- * 权重 (0,3,0) / (0,4,0) 高于上面的兜底，`none` 也被这里重新声明覆盖。
+/* ---------- Essential Motion：只在「无动效」档保留状态反馈 ----------
+ * 例外三样：加载圆环、不确定进度条、长按进度条（`.xui-hold-fill` 在上面被排除，
+ * 保留 JS 内联的进度过渡）。「减弱」档本身就有 30–80ms 的反馈，不需要这层例外。
  */
-:root[data-motion="reduced"] .xui-spinner {
+:root[data-motion="none"] .xui-spinner {
   animation: xui-spin 1600ms linear infinite !important;
 }
-:root[data-motion="reduced"] .xui-progress.is-indeterminate .xui-progress-fill {
+:root[data-motion="none"] .xui-progress.is-indeterminate .xui-progress-fill {
   animation: xui-progress-indeterminate 1800ms var(--ease) infinite !important;
 }
 /* 没有动效就不该留一条「永远不动的倒计时条」——它只会让用户以为不会自动关闭。 */
-:root[data-motion="reduced"] .xui-toast-progress {
+:root[data-motion="none"] .xui-toast-progress {
   display: none !important;
 }
 

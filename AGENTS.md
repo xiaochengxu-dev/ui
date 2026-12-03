@@ -17,7 +17,7 @@ JSON 可解析、JS 过语法、nginx vhost 关键约定没被改坏、仓库里
 
 ## 令牌是源，别在组件里写死
 
-- `css/tokens.css` 定义全部 CSS 变量（暗色默认 / 白天 / 6 套皮肤 / 3 密度 / 3 动效档）。
+- `css/tokens.css` 定义全部 CSS 变量（暗色默认 / 白天 / 6 套皮肤 / 3 密度 / 4 动效档）。
 - `tokens/tokens.json` 是机器可读副本，门禁用它算 WCAG 对比度。
 - **两者要一起改**。`components.css` 里只消费 `var()`；写死色值会被 `verify.mjs` 直接挡下。
 
