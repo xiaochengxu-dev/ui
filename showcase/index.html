@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B0C0E">
-  <!-- 构建号：发布时由 tools/deploy/deploy.sh 注入（id = <commit>@<builtAt>）；
-       配合 js/build.js 轮询 /.build-info，页面发现新版本会自己刷新。
-       本地 `npm run serve` 会把它换成 dev-<hash>，改文件即触发刷新。 -->
-  <meta name="xui-build-id" content="dev">
+  <!-- 构建号：发布时由 webhook/projects/lib/build-ui.py 替换成 build.json 的 buildId
+       （本地 `npm run serve` 换成 dev-<hash>，tools/deploy/deploy.sh 也会注入）。
+       配合 js/build.js 轮询 /build.json，页面发现新版本会自己刷新。 -->
+  <meta name="build-id" content="dev">
   <title>Xiaochengxu Dev UI — 通用桌面与 Web 设计系统</title>
   <meta name="description" content="Xiaochengxu Dev UI (XUI)：零依赖、零构建的高密度桌面与 Web 设计系统 —— 明暗双主题、6 套皮肤 + 任意主色派生、3 档密度、3 档动效、i18n，及 4 类软件形态交互样板。">
   <!-- 图标族：SVG 给现代浏览器，ICO 兜底老客户端，PNG 给 iOS / Android 主屏 -->

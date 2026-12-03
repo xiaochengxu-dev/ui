@@ -2,14 +2,14 @@
  * Xiaochengxu Dev UI · Service Worker
  *
  * 职责只有一个：让「第二次打开」完全不回源，并且断网时还能看见东西。
- * 它**不负责**版本检测 —— 那是 js/build.js 轮询 /.build-info 的活。
+ * 它**不负责**版本检测 —— 那是 js/build.js 轮询 /build.json 的活。
  *
  * 三条硬规矩（都是为了让自动刷新不被它拖后腿）：
  *   1. **导航永远 network-first**：HTML 每次打开都先问网络，新构建号立刻生效；
  *      只有断网/请求失败才回退到缓存副本。所以它绝不会把旧 HTML 塞回给用户。
- *   2. 「/.build-info」永远直连：那是 381 字节的构建号端点，被缓存住
+ *   2. 「/build.json」永远直连：那是几百字节的构建号端点，被缓存住
  *      就等于自动刷新永久失效。
- *   3. **缓存名 = 构建号**：发布后 sw.js 里的 __XUI_BUILD_ID__ 会被注入新值，
+ *   3. **缓存名 = 构建号**：发布后 sw.js 里的 __BUILD_ID__ 会被注入新值，
  *      sw.js 内容变了 → 浏览器更新 SW → activate 时清掉上一版 cache，
  *      不会留下「新旧资源混着用」的中间态。
  *
@@ -19,9 +19,9 @@
  * ========================================================================== */
 "use strict";
 
-var BUILD_ID = "__XUI_BUILD_ID__";
+var BUILD_ID = "__BUILD_ID__";
 var CACHE_NAME = "xui-" + BUILD_ID;
-var BUILD_INFO_PATH = "/.build-info";
+var BUILD_INFO_PATH = "/build.json";
 var ASSET_RE = /\.(?:css|js|mjs|json|svg|png|ico|webmanifest|woff2)$/i;
 
 /* ---------- 生命周期 ---------- */

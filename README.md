@@ -29,7 +29,7 @@ xiaozhai-dev-ui/
 │   ├── icons.js             # 50+ 零外链内联 SVG 图标集
 │   ├── components.js        # Toast / Dialog(焦点陷阱) / Drawer / ContextMenu / CommandPalette(Ctrl+K) / SplitPane / VirtualList
 │   ├── xui.js               # 统一入口 window.XUI
-│   └── build.js             # 构建号 & 自动刷新（轮询 .build-info，发布后页面自己刷新）
+│   └── build.js             # 构建号 & 自动刷新（轮询 build.json，发布后页面自己刷新）
 ├── locales/
 │   ├── zh-CN.json
 │   └── en-US.json
@@ -134,9 +134,9 @@ XUI.ui.toast("保存成功", { type: "success", actionLabel: "撤销", onAction:
 XUI.ui.confirm({ title: "删除文件", message: "确认永久删除？", danger: true });
 XUI.ui.commandPalette({ commands: [{ label: "切换白天/黑夜", shortcut: "T", action: () => XUI.theme.toggleMode() }] });
 
-// 构建号 & 自动刷新（可选；页面里带 <meta name="xui-build-id"> 时生效）
+// 构建号 & 自动刷新（可选；页面里带 <meta name="build-id"> 时生效）
 XUI.build.id;                            // "cece290@2026-12-01T03:30:00Z"
-XUI.build.watch({ interval: 30000 });    // 轮询 ../.build-info，发布端换版本就自动刷新
+XUI.build.watch({ interval: 30000 });    // 轮询 ../build.json，发布端换版本就自动刷新
 ```
 
 ### URL 深链参数（适合多窗口 / WebView2 启动参数）
@@ -206,9 +206,9 @@ GitHub push
 流水线在私有仓 `xiaochengxu-dev/webhook` 的 `projects/xiaozhai-ui.sh`，依次做：
 
 1. **门禁**：`node scripts/verify.mjs` + `node scripts/ci-check.mjs`（不绿不发布，线上保持不动）
-2. **打包**：白名单目录 + `README/LICENSE` + `.build-info`（commit / 全 sha / 构建时间 / 触发者 / delivery）
-3. **落地**（本仓 `tools/deploy/deploy.sh`，与本地手工发布同一份）：包内容校验 → 原子 rename 换目录（旧版本留 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `.build-info` commit 比对）
-4. **公网自校验**：`/` 必须 302 到 `https://ui.xiaochengxu.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `.build-info` 的 commit 必须等于本次提交
+2. **打包**：白名单目录 + `README/LICENSE` + `build.json`（buildId / commit / commitShort / 构建时间 / repo）
+3. **落地**（本仓 `tools/deploy/deploy.sh`，与本地手工发布同一份）：包内容校验 → 原子 rename 换目录（旧版本留 `ui.prev`）→ vhost 内容比对（没变就不碰）→ `nginx -t` → `reload` → 本机 6 项冒烟（含 `build.json` commit 比对）
+4. **公网自校验**：`/` 必须 302 到 `https://ui.xiaochengxu.dev/showcase/`（且不许出现内网端口 `:8088`）、跟随跳转 200、关键资源 200、线上 `build.json` 的 buildId / commit 必须等于本次发布
 
 任何一步失败都会**整体回滚**（站点目录 + vhost 一起还原并 reload），不会留下「文件换了但没生效」的中间态。
 
@@ -224,13 +224,15 @@ GitHub push
 纯静态站没有内容哈希文件名，发布后用户手里那份 HTML 可能还是旧的，不 F5 就看不到新版本。
 所以页面自带一个构建号，轮询发布端发现版本变了就自己刷新：
 
-- **口径**：`id = <commit>@<builtAt>`，与 `/.build-info` 里的字段同源
-  （例：`cece290@2026-12-01T03:30:00Z`；本地 `-dirty` 发布就是 `cece290-dirty@...`）。
+- **口径**：`buildId = <commitShort>@<builtAt>`，与 `build.json` 里的字段同源
+  （例：`cece290@2026-12-01T03:30:00Z`；本地 `-dirty` 发布就是 `cece290@…-dirty`）。
+  `build.json` 与工作区其它站点同一套 schema：`buildId` / `commit`（40 位 sha）/
+  `commitShort`（7 位）/ `builtAt`（UTC ISO8601）/ `repo`，**唯一真源就是这份 JSON**。
 - **注入**：`tools/deploy/deploy.sh` 落地时把 `showcase/index.html` 里的
-  `<meta name="xui-build-id">` 改成本次 id，并断言线上页面里的 id 与 `.build-info` 一致——
+  `<meta name="build-id">` 改成 `build.json` 里的 buildId，并断言线上页面里的 id 与 `build.json` 一致——
   注入没落地就整体回滚，不会留下「页面永远不刷新」的静默故障。
-- **轮询**：`js/build.js` 每 30s 请求一次 `/.build-info`（`no-store` + `cb=` 绕缓存），
-  发现 id 变了就提示「发现新版本 …」再自动刷新；页面不可见 / 离线时不轮询，
+- **轮询**：`js/build.js` 每 30s 请求一次 `/build.json`（`no-store` + `cb=` 绕缓存），
+  发现 buildId 变了就提示「发现新版本 …」再自动刷新；页面不可见 / 离线时不轮询，
   回到前台或恢复网络立刻补一次检查。
 - **防刷新风暴**：同一个 id 60s 内只刷新一次；若刚为某版本刷新过、页面却仍带旧 id
   （注入失败或 CDN 还缓存着旧 HTML），直接停手，不把浏览器刷成风车。
@@ -255,7 +257,7 @@ GitHub push
 | **图标族** | `favicon.* / icon-*.png / apple-touch-icon / og.png` → `max-age=604800` | 内容基本不变，别让它们跟着每次访问排队回源 |
 | **首绘** | `index.html` 直链 7 个 CSS（不再经 `css/xui.css` 的 `@import` 链） | `@import` 要多等一整轮 RTT（本机实测 110–190 ms） |
 | **主题** | `<head>` 内联只读脚本，首帧前写好 `data-theme/data-skin/...` | 否则浅色用户会先看到一帧深色再跳（FOUC） |
-| **Service Worker** | `showcase/sw.js`，缓存名 = 构建号；**导航 network-first**、`/.build-info` 永远直连 | 缓存名随版本换 → 不留旧缓存；导航走网络 → 新构建号立刻生效，不抢自动刷新的活 |
+| **Service Worker** | `showcase/sw.js`，缓存名 = 构建号；**导航 network-first**、`build.json` 永远直连 | 缓存名随版本换 → 不留旧缓存；导航走网络 → 新构建号立刻生效，不抢自动刷新的活 |
 | **HTTP/3** | 已在香港边缘启用（`nginx-edge` 自带 `--with-http_v3_module`，`Alt-Svc: h3=":443"; ma=3600`），边缘改动不进本仓发布链路 | 落地与回滚见 [deploy/hk/README.md](deploy/hk/README.md) |
 
 门禁已经把上面这些钉住了（`ci-check.mjs` §4 性能口径 + §9 性能链路，
@@ -265,7 +267,7 @@ GitHub push
 ### 手动发布 / 演练 / 回滚
 
 ```powershell
-# 本机当前工作副本直接发（含未提交改动，.build-info 会标 -dirty）；紧急通道，走 SSH 而非 webhook
+# 本机当前工作副本直接发（含未提交改动，buildId 会标 -dirty）；紧急通道，走 SSH 而非 webhook
 ./tools/deploy-xiaozhai.ps1
 # 被执行策略拦截时：powershell -ExecutionPolicy Bypass -File tools/deploy-xiaozhai.ps1
 
@@ -331,7 +333,7 @@ sudo systemctl restart webhookd
 | 自动发布 | 私有仓 `xiaochengxu-dev/webhook`：`config/projects.json` + `projects/xiaozhai-ui.sh` |
 | 部署逻辑 | 本仓 `tools/deploy/deploy.sh`（webhook 与本地脚本共用同一份） |
 | 应急入口 | `mf01:~/bin/xui-deploy`（stub，只接受 `deploy` / `dry-run`，供本地脚本经 SSH 调用） |
-| 溯源 | <https://ui.xiaochengxu.dev/.build-info> — commit / 全 sha / 时间 / 触发者 / delivery；页面构建号 `id = <commit>@<builtAt>`，变了页面自动刷新 |
+| 溯源 | <https://ui.xiaochengxu.dev/build.json> — buildId / commit（40 位）/ commitShort / UTC 构建时间 / repo；页面构建号就是它的 `buildId`，变了页面自动刷新 |
 | 缓存 | HTML `no-cache`；css/js 带 `?v=<build-id>` 时一年 `immutable`，不带版本号仍 `no-cache`；图标族一周 |
 | 压缩 | mf01 vhost `gzip`（显式 `gzip_types` + `gzip_vary`）；实测 280.5 KB → 72.5 KB |
 | 离线 | `showcase/sw.js`（缓存名 = 构建号，导航 network-first）—— 见 [PERF-RESULTS.md](PERF-RESULTS.md) |

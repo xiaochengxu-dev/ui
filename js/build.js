@@ -3,11 +3,17 @@
  *
  * 解决的问题：纯静态站没有文件名哈希，发布后用户手上的页面还是旧的那份，
  * 不手动 F5 就永远看不到新样式。这里给页面一个「构建号」，再轮询发布端的
- * .build-info，发现发布端换了版本就自动刷新。
+ * build.json，发现发布端换了版本就自动刷新。
  *
- * 构建号口径（与发布脚本写 .build-info、tools/deploy/deploy.sh 注入页面同一套）：
- *     id = <commit>@<builtAt>
+ * 构建号口径（与发布脚本写 build.json、tools/deploy/deploy.sh 注入页面同一套）：
+ *     buildId = <commitShort>@<builtAt>
  * 例如 "cece290@2026-12-01T03:30:00Z"。
+ * 端点 schema 与工作区其它站点一致（唯一真源是 build.json 本身）：
+ *     { buildId, commit(40 位), commitShort(7 位), builtAt(UTC ISO8601), repo }
+ *
+ * 路径：源文件里保持相对路径字面量 "../build.json"（/showcase/ → /build.json）。
+ * 线上是根路径站点，发布脚本（webhook/projects/lib/build-ui.py）会把这段字面量
+ * 替换成 "/build.json" —— 改这一行时别改成绝对路径，否则替换步骤会静默失效。
  * 本地 `npm run serve` 走 dev-<hash>（按 css/js/locales/tokens/showcase 的 mtime 派生），
  * 所以改一行样式，页面也会自己刷新 —— 本地调试不需要手点刷新。
  *
@@ -29,8 +35,8 @@
   var XUI = (root.XUI = root.XUI || {});
   if (XUI.build) return;
 
-  var META_SELECTOR = 'meta[name="xui-build-id"]';
-  var INFO_URL = "../.build-info"; /* /showcase/ → /.build-info，跟着站点根走 */
+  var META_SELECTOR = 'meta[name="build-id"]';
+  var INFO_URL = "../build.json"; /* /showcase/ → /build.json，跟着站点根走 */
   var DEFAULT_INTERVAL = 30000;
   var DEV_INTERVAL = 3000;
   var RELOAD_MARK_KEY = "xui.build.reload.v1";
@@ -68,11 +74,9 @@
 
   function idOf(info) {
     if (!info) return "";
-    if (typeof info.id === "string" && info.id) return info.id;
-    var commit = info.commit || "";
-    var at = info.builtAt || "";
-    if (!commit) return "";
-    return at ? commit + "@" + at : commit;
+    /* 只认 buildId：发布端（webhook / tools/deploy-xiaozhai.ps1 / 本地 serve.mjs）
+       都写这一个字段，不再有 id / build 两套并存的读法。 */
+    return typeof info.buildId === "string" ? info.buildId : "";
   }
 
   function fetchInfo() {

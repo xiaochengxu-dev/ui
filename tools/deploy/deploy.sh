@@ -3,12 +3,12 @@
 # tools/deploy/deploy.sh —— Xiaochengxu Dev UI 远端部署逻辑（本仓唯一一份）
 #
 # 由 webhook 流水线（私有仓 xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh）
-# 与本地 tools/deploy-xiaozhai.ps1 共用：两处都写同一个 .build-info 后交给本脚本落地。
+# 与本地 tools/deploy-xiaozhai.ps1 共用：两处都写同一个 build.json 后交给本脚本落地。
 #
 # 用法：XUI_MODE=deploy|dry-run bash deploy.sh <解包目录>
 #
 # 包内约定（相对解包目录）：
-#   css/ js/ locales/ tokens/ showcase/ README.md LICENSE .build-info  ← 站点内容
+#   css/ js/ locales/ tokens/ showcase/ README.md LICENSE build.json  ← 站点内容
 #   .deploy/90-ui.conf                                                ← nginx vhost（可选）
 #   .deploy/deploy.sh                                                 ← 本文件
 #
@@ -62,7 +62,7 @@ say "1/6 校验发布包"
 for item in css js locales tokens showcase; do
   [ -d "$SRC/$item" ] || die "包内缺少目录：$item/"
 done
-for f in css/xui.css showcase/index.html showcase/sw.js .build-info; do
+for f in css/xui.css showcase/index.html showcase/sw.js build.json; do
   [ -f "$SRC/$f" ] || die "包内缺少文件：$f"
 done
 [ -f "$SRC/.deploy/$CONF_NAME" ] || info "包内无 .deploy/$CONF_NAME，本次只更新静态文件（不动 vhost）"
@@ -71,13 +71,19 @@ if [ -n "$(find "$SRC" -type l -print -quit)" ]; then
   die "包内含符号链接，拒绝发布：$(find "$SRC" -type l -print | head -5 | tr '\n' ' ')"
 fi
 
-COMMIT="$(sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p' "$SRC/.build-info" | head -1)"
-[ -n "$COMMIT" ] || die ".build-info 里读不到 commit 字段"
-[ -s "$SRC/.build-info" ] || die ".build-info 为空"
-BUILT_AT="$(sed -n 's/.*"builtAt" *: *"\([^"]*\)".*/\1/p' "$SRC/.build-info" | head -1)"
+# build.json 是唯一真源：buildId / commit(40 位) / commitShort(7 位) / builtAt / repo
+[ -s "$SRC/build.json" ] || die "build.json 为空"
+json_field() { # <字段名> -> JSON 里的字符串值
+  sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" "$SRC/build.json" | head -1
+}
+COMMIT="$(json_field commit)"
+BUILD_ID="$(json_field buildId)"
+BUILT_AT="$(json_field builtAt)"
+[ -n "$COMMIT" ] || die "build.json 里读不到 commit 字段"
+[ -n "$BUILD_ID" ] || die "build.json 里读不到 buildId 字段（页面构建号与自动刷新都靠它）"
 SIZE="$(du -sh "$SRC" | cut -f1)"
 FILES="$(find "$SRC" -type f | wc -l | tr -d ' ')"
-info "commit $COMMIT · builtAt ${BUILT_AT:-?} · $FILES 个文件 · $SIZE"
+info "buildId $BUILD_ID · commit $COMMIT · builtAt ${BUILT_AT:-?} · $FILES 个文件 · $SIZE"
 
 # ---------------------------------------------------------------------------
 # 2. 演练模式：只校验，不碰线上
@@ -104,7 +110,7 @@ say "2/6 原子替换站点目录"
 find "$PARENT" -maxdepth 1 -type d -name ".$SITE_NAME.new-*" -mtime +0 -exec rm -rf {} + 2>/dev/null || true
 
 mkdir -p "$NEW"
-for item in css js locales tokens showcase README.md LICENSE .build-info; do
+for item in css js locales tokens showcase README.md LICENSE build.json; do
   [ -e "$SRC/$item" ] || continue
   cp -a "$SRC/$item" "$NEW/"
 done
@@ -112,14 +118,14 @@ find "$NEW" -type d -exec chmod 755 {} +
 find "$NEW" -type f -exec chmod 644 {} +
 info "已就绪：$NEW（$FILES 个文件）"
 
-# 构建号：往页面里注入 <meta name="xui-build-id">，配合 js/build.js 轮询 .build-info，
-# 用户手上旧页面在发布后会自动刷新。口径必须与 .build-info 一致：id = <commit>@<builtAt>。
-BUILD_ID="$COMMIT${BUILT_AT:+@$BUILT_AT}"
+# 构建号：往页面里注入 <meta name="build-id">，配合 js/build.js 轮询 build.json，
+# 用户手上旧页面在发布后会自动刷新。口径必须与 build.json 一致：页面 meta 直接取
+# build.json 里的 buildId（<commitShort>@<builtAt>），不再在部署脚本里二次拼装。
 PAGE_FILE="$NEW/showcase/index.html"
 INJECTED=0
-if [ -f "$PAGE_FILE" ] && grep -q 'name="xui-build-id"' "$PAGE_FILE"; then
+if [ -f "$PAGE_FILE" ] && grep -q 'name="build-id"' "$PAGE_FILE"; then
   # 只换 content 的值；commit 是十六进制、builtAt 是 ISO 时间，不含 sed 特殊字符
-  sed -E -i "s|(name=\"xui-build-id\" content=\")[^\"]*(\")|\1${BUILD_ID}\2|" "$PAGE_FILE"
+  sed -E -i "s|(name=\"build-id\" content=\")[^\"]*(\")|\1${BUILD_ID}\2|" "$PAGE_FILE"
   INJECTED=1
   info "页面构建号：$BUILD_ID"
 else
@@ -143,7 +149,7 @@ fi
 SW_FILE="$NEW/showcase/sw.js"
 SW_INJECTED=0
 if [ -f "$SW_FILE" ]; then
-  sed -i "s|__XUI_BUILD_ID__|${BUILD_ID}|g" "$SW_FILE"
+  sed -i "s|__BUILD_ID__|${BUILD_ID}|g" "$SW_FILE"
   SW_INJECTED=1
   info "Service Worker 缓存名：xui-${BUILD_ID}"
 else
@@ -231,8 +237,8 @@ code_local() { # path -> http_code
 type_local() { # path -> content_type
   curl -sS -m 8 -o /dev/null -w '%{content_type}' -H "Host: $DOMAIN" "$LOCAL_ORIGIN$1" 2>/dev/null || true
 }
-commit_local() { # -> 线上 .build-info 的 commit
-  curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/.build-info" 2>/dev/null \
+commit_local() { # -> 线上 build.json 的 commit
+  curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/build.json" 2>/dev/null \
     | sed -n 's/.*"commit" *: *"\([^"]*\)".*/\1/p' || true
 }
 
@@ -255,7 +261,7 @@ retry_until() {
   done
 }
 
-for spec in "/:302" "/showcase/:200" "/css/xui.css:200" "/locales/zh-CN.json:200" "/js/xui.js:200" "/.build-info:200"; do
+for spec in "/:302" "/showcase/:200" "/css/xui.css:200" "/locales/zh-CN.json:200" "/js/xui.js:200" "/build.json:200"; do
   retry_until "${spec%:*}" "${spec##*:}" code_local "${spec%:*}" \
     || rollback "本机冒烟失败：${spec%:*}"
 done
@@ -280,20 +286,20 @@ while :; do
   sleep 0.5
 done
 
-retry_until ".build-info commit" "$COMMIT" commit_local \
-  || rollback ".build-info 对不上：线上不是本次版本 $COMMIT"
-info ".build-info commit = $COMMIT（与本次发布一致）"
+retry_until "build.json commit" "$COMMIT" commit_local \
+  || rollback "build.json 对不上：线上不是本次版本 $COMMIT"
+info "build.json commit = $COMMIT（与本次发布一致）"
 
-# 自动刷新的前提是「页面自带的构建号 == 端点里的构建号」：任何一个没落地，
+# 自动刷新的前提是「页面自带的构建号 == 端点里的 buildId」：任何一个没落地，
 # 用户就会一直停在旧页面而没人发现。这条断言把两边的口径钉死在一起。
 if [ "$INJECTED" = "1" ]; then
   page_build_id() { # -> 线上页面里注入的构建号
     curl -sS -m 8 -H "Host: $DOMAIN" "$LOCAL_ORIGIN/showcase/?cb=$STAMP" 2>/dev/null \
-      | sed -n 's/.*name="xui-build-id" content="\([^"]*\)".*/\1/p' | head -1 || true
+      | sed -n 's/.*name="build-id" content="\([^"]*\)".*/\1/p' | head -1 || true
   }
-  retry_until "页面 build-id" "$BUILD_ID" page_build_id \
-    || rollback "页面里的 build-id 不是本次版本（自动刷新会失效）"
-  info "页面 build-id = $BUILD_ID（发布后自动刷新已生效）"
+  retry_until "页面 buildId" "$BUILD_ID" page_build_id \
+    || rollback "页面里的 buildId 不是本次版本（自动刷新会失效）"
+  info "页面 buildId = $BUILD_ID（与 build.json 一致，发布后自动刷新已生效）"
 fi
 
 # ---------------------------------------------------------------------------
@@ -347,8 +353,8 @@ fi
 # ---------------------------------------------------------------------------
 say "6/6 完成"
 info "站点：$SITE_ROOT"
-info "版本：$COMMIT（${BUILT_AT:-?}）"
-[ "$INJECTED" = "1" ] && info "构建号：$BUILD_ID（页面轮询 .build-info，发布后自动刷新）"
+info "版本：buildId $BUILD_ID · commit $COMMIT（${BUILT_AT:-?}）"
+[ "$INJECTED" = "1" ] && info "构建号：$BUILD_ID（页面轮询 build.json，发布后自动刷新）"
 info "性能口径：gzip + 版本化 immutable 缓存（?v=${BUILD_ID}）+ SW 缓存名 xui-${BUILD_ID}"
 info "回滚：mv $PREV $SITE_ROOT && docker exec $CONTAINER nginx -s reload"
 info "公网验证由调用方完成（webhook 流水线会再断言 https://$DOMAIN/ 的 302 与 /showcase/ 的 200）"

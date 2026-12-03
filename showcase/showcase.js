@@ -847,8 +847,8 @@
   renderTokenRamp();
 
   /* ---------- Build-id Badge & Auto-Refresh ----------
-   * 页头的构建号由发布脚本注入（id = <commit>@<builtAt>）；
-   * XUI.build.watch 轮询 /.build-info，发现发布端换了版本就提示并自动刷新。
+   * 页头的构建号由发布脚本注入（取 build.json 的 buildId）；
+   * XUI.build.watch 轮询 /build.json，发现发布端换了版本就提示并自动刷新。
    * 本地 `npm run serve` 下是 dev-<hash>，改文件即刷新（间隔也更短）。 */
   var buildBadge = document.getElementById("status-build");
   if (buildBadge && XUI.build) {
@@ -859,8 +859,8 @@
     XUI.build.watch({
       onInfo: function (info) {
         if (!buildBadge || !info) return;
-        var who = info.deployer ? " · " + info.deployer : "";
-        buildBadge.title = (info.id || XUI.build.id) + who;
+        var who = info.commitShort ? " · " + info.commitShort : "";
+        buildBadge.title = (info.buildId || XUI.build.id) + who;
       }
     });
   }

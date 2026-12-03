@@ -10,7 +10,7 @@
  *   4. nginx vhost 的关键约定没被改坏（absolute_redirect off 等，见 deploy/xiaozhai/90-ui.conf）
  *   5. 仓库里没有混进构建产物 / 私钥
  *   6. shell 脚本是 LF（CRLF 的 .sh 在 Linux 上直接语法错）
- *   7. .build-info 的字段口径与发布脚本一致
+ *   7. build.json 的字段口径与发布脚本一致（与工作区其它站点同一套 schema）
  * ========================================================================== */
 
 import fs from "node:fs";
@@ -163,7 +163,7 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
       [/listen\s+127\.0\.0\.1:8088\s*;/, "只监听回环 127.0.0.1:8088"],
       [/absolute_redirect\s+off\s*;/, "absolute_redirect off（否则 302 会带内网端口 8088）"],
       [/root\s+\/usr\/share\/nginx\/html\/ui\s*;/, "root /usr/share/nginx/html/ui"],
-      [/location\s+=\s+\/\.build-info/, "/.build-info 溯源入口"],
+      [/location\s+=\s+\/build\.json\s*\{[\s\S]{0,400}?default_type\s+application\/json\s*;[\s\S]{0,200}?add_header\s+Cache-Control\s+"?no-store"?\s+always\s*;/, "/build.json 溯源入口（application/json + Cache-Control: no-store）"],
       [/location\s+=\s+\/favicon\.ico[\s\S]{0,200}?return\s+301\s+\/showcase\/favicon\.ico/, "/favicon.ico 兜底到 /showcase/favicon.ico"],
       [/location\s+=\s+\/showcase\/manifest\.webmanifest\s*\{[^}]*default_type\s+application\/manifest\+json/, "manifest 显式声明 application/manifest+json"],
       [/try_files\s+\$uri\s+\$uri\/\s+=404\s*;/, "静态站不做 SPA 兜底（=404）"],
@@ -201,7 +201,7 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
 /* 5. 仓库卫生：别把产物 / 私钥提交进来 ------------------------------------ */
 {
   const junk = [
-    ".build-info",
+    "build.json",
     "node_modules",
     ".tmp",
     ".tmp-shots",
@@ -258,18 +258,52 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
   else if (ps.length) pass(`PowerShell 脚本均带 UTF-8 BOM（${ps.length} 个）`);
 }
 
-/* 7. .build-info 字段口径与发布脚本一致 ----------------------------------- */
+/* 7. build.json 字段口径与发布脚本一致 ------------------------------------ */
 {
-  // 发布入口：webhook 流水线（私有仓 xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh）
-  // 与本地 tools/deploy-xiaozhai.ps1，最终都写同一个 .build-info 并交给 tools/deploy/deploy.sh
-  const fields = ["site", "repo", "commit", "builtAt", "deployer", "source"];
-  const probes = [
-    ["tools/deploy/deploy.sh", /"commit"/],
-    ["tools/deploy-xiaozhai.ps1", /"commit"/],
-  ];
-  const bad = probes.filter(([f, re]) => !re.test(fs.readFileSync(path.join(ROOT, f), "utf8"))).map(([f]) => f);
-  if (bad.length) fail(`这些发布入口没有写 .build-info commit 字段：${bad.join(", ")}`);
-  else pass(`发布入口都写 .build-info（字段口径：${fields.join(" / ")}）`);
+  // 唯一真源：站点根目录的 build.json，字段与工作区其它站点同一套 schema：
+  //   { buildId, commit(40 位 sha), commitShort(7 位), builtAt(UTC ISO8601), repo }
+  // 发布入口有两个：
+  //   - webhook 流水线（私有仓 xiaochengxu-dev/webhook 的 projects/xiaozhai-ui.sh →
+  //     lib/build-ui.py），本仓看不到，只能靠契约；
+  //   - 本地 tools/deploy-xiaozhai.ps1：写本仓这份 JSON 并交给 tools/deploy/deploy.sh。
+  // deploy.sh 是落地端：只从 build.json 读 buildId / commit，再注入页面 meta。
+  const schema = ["buildId", "commit", "commitShort", "builtAt", "repo"];
+  const bad = [];
+  const readEntry = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+
+  // 7a. 写入端必须产出全部 5 个字段（少一个，别处就会按旧字段名读空）
+  const writer = readEntry("tools/deploy-xiaozhai.ps1");
+  for (const field of schema) {
+    if (!new RegExp(`\\b${field}\\b`).test(writer)) bad.push(`tools/deploy-xiaozhai.ps1 没有写 ${field}`);
+  }
+
+  // 7b. 落地端必须从同一份 JSON 取构建号，而不是自己再拼一套
+  const deploy = readEntry("tools/deploy/deploy.sh");
+  if (!/build\.json/.test(deploy)) bad.push("tools/deploy/deploy.sh 没有把 build.json 当作发布包的一部分");
+  if (!/BUILD_ID="\$\(json_field buildId\)"/.test(deploy)) {
+    bad.push("tools/deploy/deploy.sh 的构建号不是直接取自 build.json 的 buildId");
+  }
+  if (!/json_field commit/.test(deploy)) bad.push("tools/deploy/deploy.sh 没有读 build.json 的 commit");
+
+  // 7c. 旧端点不许留：全仓源码 / 文档 / 配置提到它，就说明还有一处没迁移。
+  //     字符串拼出来是为了让本文件自身不命中这条检查。
+  const LEGACY = "." + "build" + "-" + "info";
+  const SKIP_DIRS = new Set([".git", "node_modules", ".tmp", ".tmp-shots", ".screenshots", ".trae-html-share-packages"]);
+  const TEXT_EXT = /\.(?:js|mjs|html|md|sh|ps1|conf|json|webmanifest|yml|yaml|server)$/;
+  const legacy = [];
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      const p = dir === "." ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) scan(p);
+      else if (TEXT_EXT.test(entry.name) && fs.readFileSync(path.join(ROOT, p), "utf8").includes(LEGACY)) legacy.push(p);
+    }
+  };
+  scan(".");
+  if (legacy.length) bad.push(`还在引用旧端点 ${LEGACY}：${legacy.join(", ")}`);
+
+  if (bad.length) fail(`build.json 口径不对：${bad.join("; ")}`);
+  else pass(`build.json 口径一致（字段：${schema.join(" / ")}；无旧端点残留）`);
 }
 
 /* 8. 构建号 / 自动刷新链路 ------------------------------------------------ */
@@ -280,18 +314,19 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
   const problems = [];
 
   // 页面：占位符 + 谁消费它。缺一个，页面就永远不知道自己属于哪一版
-  if (!/name="xui-build-id"/.test(html)) problems.push('showcase/index.html 缺少 <meta name="xui-build-id"> 占位符');
+  if (!/name="build-id"/.test(html)) problems.push('showcase/index.html 缺少 <meta name="build-id"> 占位符');
   if (!/<script[^>]+src="\.\.\/js\/build\.js"/.test(html)) problems.push("showcase/index.html 没有引入 js/build.js");
 
-  // 发布：落地时必须把 <commit>@<builtAt> 注入页面，否则构建号永远是 dev
-  if (!/xui-build-id/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有注入页面构建号");
-  if (!/BUILD_ID="\$COMMIT/.test(deploy)) problems.push("tools/deploy/deploy.sh 的构建号口径不是 <commit>@<builtAt>");
+  // 发布：落地时必须把 build.json 的 buildId 注入页面，否则构建号永远是 dev
+  if (!/name="build-id"/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有注入页面构建号");
+  if (!/json_field buildId/.test(deploy)) problems.push("tools/deploy/deploy.sh 的构建号没有取自 build.json 的 buildId");
 
   // 本地：serve.mjs 要提供同一个端点，否则改文件不会触发自动刷新
-  if (!/\/\.build-info/.test(serve)) problems.push("scripts/serve.mjs 没有提供 /.build-info");
+  if (!/\/build\.json/.test(serve)) problems.push("scripts/serve.mjs 没有提供 /build.json（字段 buildId）");
+  if (!/buildId:/.test(serve)) problems.push("scripts/serve.mjs 的端点没有 buildId 字段（js/build.js 只认它）");
 
   if (problems.length) fail(`自动刷新链路不完整：${problems.join("; ")}`);
-  else pass("自动刷新链路完整（页面占位 → deploy.sh 注入 → 页面轮询 /.build-info）");
+  else pass("自动刷新链路完整（页面占位 → deploy.sh 注入 buildId → 页面轮询 /build.json）");
 }
 
 /* 9. 性能口径链路：首绘不瀑布 / 压缩 / 版本化长缓存 / Service Worker ---------- */
@@ -329,11 +364,11 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
 
   /* 9d. Service Worker：注册 → 占位 → 发布注入，三段缺一段缓存名就会跨版本残留 */
   if (!/navigator\.serviceWorker\.register\("\.\/sw\.js"/.test(html)) problems.push("showcase/index.html 没有注册 ./sw.js");
-  if (!/__XUI_BUILD_ID__/.test(sw)) problems.push("showcase/sw.js 缺少 __XUI_BUILD_ID__ 占位符");
+  if (!/__BUILD_ID__/.test(sw)) problems.push("showcase/sw.js 缺少 __BUILD_ID__ 占位符");
   if (!/BUILD_INFO_PATH|caches\.match/.test(sw)) problems.push("showcase/sw.js 结构不对（缺缓存读取逻辑）");
-  if (!/\.build-info/.test(sw)) problems.push("showcase/sw.js 没有显式放行 /.build-info：缓存住它等于自动刷新永久失效");
-  if (!/__XUI_BUILD_ID__/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有给 sw.js 注入构建号");
-  if (!/__XUI_BUILD_ID__/.test(serve)) problems.push("scripts/serve.mjs 没有注入 sw.js 构建号（本地测不出线上行为）");
+  if (!/\/build\.json/.test(sw)) problems.push("showcase/sw.js 没有显式放行 /build.json：缓存住它等于自动刷新永久失效");
+  if (!/__BUILD_ID__/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有给 sw.js 注入构建号");
+  if (!/__BUILD_ID__/.test(serve)) problems.push("scripts/serve.mjs 没有注入 sw.js 构建号（本地测不出线上行为）");
 
   /* 9e. 版本化长缓存：发布注入 + 本地同口径，否则线上"带 v="永远命中不到 */
   if (!/\?v=\$\{BUILD_ID\}/.test(deploy)) problems.push("tools/deploy/deploy.sh 没有给页面 css/js 引用注入 ?v=<build-id>");
@@ -342,6 +377,10 @@ else pass(`发布必需文件齐全（${required.length} 项）`);
 
   /* 9f. 轮询超时：没有它，坏路径上 fetch 挂死 = 自动刷新静默停摆 */
   if (!/AbortController/.test(build)) problems.push("js/build.js 的轮询没有超时保护（AbortController）");
+
+  /* 9g. 轮询端点 / 字段：URL 或字段名任何一处对不上，自动刷新都会静默失效 */
+  if (!/"\.\.\/build\.json"/.test(build)) problems.push('js/build.js 轮询的不是 ../build.json');
+  if (!/info\.buildId/.test(build)) problems.push("js/build.js 没有读端点里的 buildId 字段");
 
   if (problems.length) fail(`性能口径链路不完整：${problems.join("; ")}`);
   else pass("性能口径链路完整（直链 css → defer → 主题引导 → 压缩 → ?v= 长缓存 → SW 构建号）");

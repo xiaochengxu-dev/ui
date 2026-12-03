@@ -164,9 +164,9 @@ node scripts/bench.mjs --url https://ui.xiaochengxu.dev --label prod-after
 
 ### P2 Service Worker（离线 + 二次访问零回源）
 
-- 新增 `showcase/sw.js`：缓存名 = 构建号（`__XUI_BUILD_ID__` 由发布脚本注入）。
+- 新增 `showcase/sw.js`：缓存名 = 构建号（`__BUILD_ID__` 由发布脚本注入）。
   - **导航永远 network-first**（新构建号立刻生效，绝不把旧 HTML 塞回给用户）；
-  - **`/.build-info` 永远直连**（缓存住它 = 自动刷新永久失效）；
+  - **`/build.json` 永远直连**（缓存住它 = 自动刷新永久失效）；
   - 版本化静态资源 cache-first（`v` 对不上本次构建的请求直接放行，不污染新缓存）；
   - activate 时清掉其它 `xui-*` 缓存。
 - `showcase/index.html` 注册：`updateViaCache: "none"`，首次安装不刷新，
@@ -204,7 +204,7 @@ node scripts/bench.mjs --url https://ui.xiaochengxu.dev --label prod-after
 | `scripts/ci-check.mjs` §1 | 必需文件加 `showcase/sw.js`（24 项） |
 | `scripts/ci-check.mjs` §3 | JS 语法检查覆盖 `showcase/sw.js`（12 个） |
 | `scripts/ci-check.mjs` §4 | vhost 性能口径 8 条：`gzip on` / `gzip_vary` / `gzip_types` / `gzip_proxied` / `charset utf-8` / `map $args` / `$xui_asset_cache` / css-js location（判前先剥注释并折叠空白，注释里提到不算） |
-| `scripts/ci-check.mjs` §9（新） | 首绘不瀑布（不许引 xui.css + 6 个直链顺序）· `defer` 全覆盖 · 主题引导在 `<head>` · SW 注册/占位/放行 `.build-info` · deploy 注入 `?v=` 与 SW 构建号 · 本地服务同口径 · 轮询超时 |
+| `scripts/ci-check.mjs` §9（新） | 首绘不瀑布（不许引 xui.css + 6 个直链顺序）· `defer` 全覆盖 · 主题引导在 `<head>` · SW 注册/占位/放行 `build.json` · deploy 注入 `?v=` 与 SW 构建号 · 本地服务同口径 · 轮询超时 |
 | `tools/deploy/deploy.sh` §1 | 包内必须有 `showcase/sw.js` |
 | `tools/deploy/deploy.sh` §2 | 注入 `?v=<build-id>`（幂等）+ 注入 SW 构建号 |
 | `tools/deploy/deploy.sh` §5 | **硬断言**：gzip 真的生效（css + HTML）· 带 `?v=` 是 immutable · 不带 `?v=` 仍 no-cache · 页面 14 个引用带版本 · sw.js 构建号一致；任一失败整体回滚 |

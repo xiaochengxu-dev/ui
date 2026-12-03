@@ -6,7 +6,7 @@
   链路：Cloudflare DNS（* 泛解析）→ 香港 nginx(190.92.241.251) → frps :20072 → mf01 zhai-frpc
         → zhai-demo-router :8088（按 Host 分发）→ /usr/share/nginx/html/ui。
 
-  本脚本只负责「本机这一段」：跑门禁 → 打包（含 .build-info）→ scp → 触发远端入口。
+  本脚本只负责「本机这一段」：跑门禁 → 打包（含 build.json）→ scp → 触发远端入口。
   远端逻辑（原子替换 / vhost 同步 / nginx -t 与回流 / 本机冒烟）全在
   tools/deploy/deploy.sh，由 tools/deploy/xui-deploy.server 解包后执行——
   与 GitHub Actions 走的是同一份代码，本地发布和 CI 发布不会出现两套行为。
@@ -107,25 +107,30 @@ if (-not $SkipConf) {
   Write-Host "    已按 -SkipConf 排除 vhost（只换静态文件）" -ForegroundColor Yellow
 }
 
-$commit = (& git -C $repo rev-parse --short HEAD 2>$null)
+$fullCommit = (& git -C $repo rev-parse HEAD 2>$null)
 $dirty = ""
-if ($commit) {
+if (-not $fullCommit) {
+  # 不在 git 仓库里（解压出来的工作副本）：用全 0 占位，保证 commit 仍是 40 位十六进制
+  $fullCommit = "0" * 40
+} else {
   $status = (& git -C $repo status --porcelain)
   if ($status) { $dirty = "-dirty" }
-} else {
-  $commit = "nogit"
 }
-$buildInfo = [ordered]@{
-  site     = "https://$Domain/"
-  repo     = "https://github.com/xiaochengxu-dev/ui"
-  commit   = "$commit$dirty"
-  builtAt  = (Get-Date).ToString("yyyy-MM-ddTHH:mm:sszzz")
-  deployer = "$env:USERNAME@$env:COMPUTERNAME"
-  source   = "tools/deploy-xiaozhai.ps1"
+$shortCommit = $fullCommit.Substring(0, 7)
+# builtAt 统一 UTC ISO8601（与线上 build.json 同口径）；buildId 保持 ui 现有语义
+$buildAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+$buildId = "$shortCommit@$buildAt$dirty"
+# 与工作区其它站点同一套 schema（唯一真源就是这份 JSON）
+$buildJson = [ordered]@{
+  buildId     = $buildId
+  commit      = $fullCommit
+  commitShort = $shortCommit
+  builtAt     = $buildAt
+  repo        = "xiaochengxu-dev/ui"
 }
 # 注意：Set-Content -Encoding UTF8 在 Windows PowerShell 5.1 下会写 BOM，JSON 不该带 BOM
-[IO.File]::WriteAllText((Join-Path $stage ".build-info"), ($buildInfo | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
-Write-Host ("    commit {0}{1}" -f $commit, $dirty)
+[IO.File]::WriteAllText((Join-Path $stage "build.json"), ($buildJson | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+Write-Host ("    buildId {0}（commit {1}）" -f $buildId, $shortCommit)
 
 Invoke-Native "tar.exe" @("-czf", $tar, "-C", $stage, ".")
 Write-Host ("    {0}（{1:N1} KB）" -f $tar, ((Get-Item $tar).Length / 1KB))
@@ -179,17 +184,22 @@ Write-Host ("  public manifest content-type -> {0}" -f $manifestType)
 if ($manifestType -notmatch '^application/manifest\+json') { throw "manifest 的 Content-Type 不对（浏览器会拒收）：$manifestType" }
 
 # 溯源必须指向这次发的版本；CDN/边缘可能短暂滞后，重试几次
-$expected = "$commit$dirty"
+# buildId 是页面自动刷新比较的那个字段，commit 用来证明「发的是这次提交」。
+$expectedId = $buildId
 $served = ""
+$servedCommit = ""
 for ($i = 1; $i -le 8; $i++) {
-  $body = (& curl.exe -sS --max-time 15 "https://$Domain/.build-info?n=$i")
-  if ($body -match '"commit"\s*:\s*"([^"]*)"') { $served = $Matches[1] }
-  if ($served -eq $expected) { break }
-  Write-Host ("  第 {0} 次：线上仍是「{1}」，2s 后重试…" -f $i, $served) -ForegroundColor DarkGray
+  $body = (& curl.exe -sS --max-time 15 "https://$Domain/build.json?n=$i")
+  if ($body -match '"buildId"\s*:\s*"([^"]*)"') { $served = $Matches[1] }
+  if ($body -match '"commit"\s*:\s*"([0-9a-fA-F]{40})"') { $servedCommit = $Matches[1] }
+  if ($served -eq $expectedId -and $servedCommit -eq $fullCommit) { break }
+  Write-Host ("  第 {0} 次：线上 buildId「{1}」/ commit「{2}」，2s 后重试…" -f $i, $served, $servedCommit) -ForegroundColor DarkGray
   Start-Sleep -Seconds 2
 }
-Write-Host ("  public .build-info commit -> {0}" -f $served)
-if ($served -ne $expected) { throw "线上 .build-info commit 是「$served」，期望「$expected」" }
+Write-Host ("  public build.json buildId -> {0}" -f $served)
+Write-Host ("  public build.json commit  -> {0}" -f $servedCommit)
+if ($served -ne $expectedId) { throw "线上 build.json buildId 是「$served」，期望「$expectedId」" }
+if ($servedCommit -ne $fullCommit) { throw "线上 build.json commit 是「$servedCommit」，期望「$fullCommit」" }
 
 # 性能口径（2026-12 起）：压缩 / 版本化长缓存 / SW 缓存名。
 # 这三点已由 deploy.sh 在本机（127.0.0.1:8088）硬断言过；这里验的是
@@ -234,7 +244,7 @@ $swBody = (& curl.exe -sS --max-time 20 "https://$Domain/showcase/sw.js")
 if ($swBody -match 'var BUILD_ID = "([^"]*)"') {
   $swId = $Matches[1]
   Write-Host ("  public sw.js BUILD_ID -> {0}" -f $swId)
-  if ($swId -eq "__XUI_BUILD_ID__" -or $swId -eq "") {
+  if ($swId -eq "__BUILD_ID__" -or $swId -eq "") {
     Write-Host "  [警告] sw.js 里的构建号还是占位符：SW 缓存会跨版本残留" -ForegroundColor Yellow
   }
 } else {

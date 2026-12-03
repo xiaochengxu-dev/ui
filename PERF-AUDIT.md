@@ -141,7 +141,7 @@ server {
 - 第 8 段自动刷新链路：加"`deploy.sh` 里出现 `?v=${BUILD_ID}`"；
 - `tools/deploy/deploy.sh` 冒烟：加一条 `curl -sSI "$LOCAL_ORIGIN/css/xui.css?v=test"` 断言 `Cache-Control` 含 `immutable`，再加一条断言**不带 `?v=` 的仍然 `no-cache`**（防止外部引用被打进长缓存）。
 
-### 2.5 `.build-info` 轮询
+### 2.5 `build.json` 轮询
 
 `js/build.js`：30 s 一次、`no-store` + `cb=`。单次 381 B，开销可忽略，但**每 30 s 一条穿透到 mf01 的请求**，多开 5 个标签页就是 10 次/分钟。
 
@@ -265,7 +265,7 @@ HTTP/3 主要治**丢包和移动网络**（0-RTT 握手、没有 TCP 队头阻�
 所以现状是：
 
 - `manifest.webmanifest` 只提供"可安装 + standalone + 图标"；
-- 自动刷新**完全靠 `js/build.js` 轮询 `/.build-info`**，跟 PWA 没关系；
+- 自动刷新**完全靠 `js/build.js` 轮询 `/build.json`**，跟 PWA 没关系；
 - 按 [Web Almanac 2025](https://almanac.httparchive.org/en/2025/pwa)，Chrome/Edge 现在只要求 manifest 就给安装提示（SW 已不再是安装前置），所以"能装"没问题；
 - 但**PWA 的加速能力（预缓存 / 离线 / 二次访问零请求）一点没用上**。
 
@@ -279,7 +279,7 @@ HTTP/3 主要治**丢包和移动网络**（0-RTT 握手、没有 TCP 队头阻�
 - ✅ 同一个 id 60 s 内只刷一次；`sessionStorage` 标记防刷成风车；
 - ✅ 页面隐藏 / 离线不轮询，恢复时补一次；
 - ✅ 端点失败 3 次后间隔抬到 30 s（这条是 `f08c607` 修的，很对）；
-- ✅ `deploy.sh` 会断言"线上页面 id == `.build-info` id"，注入没落地就整体回滚；
+- ✅ `deploy.sh` 会断言"线上页面 buildId == `build.json` 的 buildId"，注入没落地就整体回滚；
 - ⚠️ 没有 `fetch` 超时（见 2.5）；
 - ⚠️ 发现新版本后 1.2 s 强制 `location.reload()`——用户正在填输入框/演示中的状态会丢。可以改成顶部提示条 + "立即更新"按钮，或者检测到表单有 focus 时不自动刷。
 
@@ -288,7 +288,7 @@ HTTP/3 主要治**丢包和移动网络**（0-RTT 握手、没有 TCP 队头阻�
 加一个 `sw.js`，**缓存名 = build-id**：
 
 ```js
-const CACHE = `xui-${self.__BUILD_ID__}`;   // 部署时注入，和 .build-info 同源
+const CACHE = `xui-${self.__BUILD_ID__}`;   // 部署时注入，和 build.json 的 buildId 同源
 // 导航请求：network-first（保证 build-id 立刻生效，绝不发旧 HTML）
 // css/js/icon：cache-first（同一 build-id 内这些文件不会变）
 // activate：清掉非当前 build-id 的 cache
@@ -409,7 +409,8 @@ curl.exe -sS -o NUL -D - -H "Accept-Encoding: gzip" https://ui.xiaochengxu.dev/c
 # 期望：Content-Encoding: gzip，Content-Length 从 48977 → ~8000
 
 # 2) 长缓存（P0-2）
-curl.exe -sS -o NUL -D - "https://ui.xiaochengxu.dev/css/components.css?v=$(curl.exe -sS https://ui.xiaochengxu.dev/.build-info)" |
+$id = (curl.exe -sS https://ui.xiaochengxu.dev/build.json | ConvertFrom-Json).buildId
+curl.exe -sS -o NUL -D - "https://ui.xiaochengxu.dev/css/components.css?v=$id" |
   Select-String 'Cache-Control'
 # 期望：public, max-age=31536000, immutable
 # 反向断言（必须还是 no-cache，否则外部直接引 xui.css 的项目会拿一年旧样式）：

@@ -8,7 +8,7 @@
  *   - css/js 引用自动追加 ?v=dev-<hash>，带版本的资源回 immutable 长缓存，
  *     和线上「版本化 + 长缓存」对齐（HTML 仍然 no-store，改文件即刷新）；
  *   - 构建号按站点文件 mtime+size 派生 dev-<hash>，与线上 <commit>@<builtAt> 同角色；
- *   - showcase/sw.js 里的 __XUI_BUILD_ID__ 也注入同一个 dev 构建号，
+ *   - showcase/sw.js 里的 __BUILD_ID__ 也注入同一个 dev 构建号，
  *     这样本地也能验证「SW 缓存名随版本换」的行为。
  * ========================================================================== */
 import http from "node:http";
@@ -66,8 +66,8 @@ function devBuildId() {
   return `dev-${hash.digest("hex").slice(0, 7)}`;
 }
 
-const BUILD_META = /(<meta\s+name="xui-build-id"\s+content=")[^"]*(")/i;
-const SW_BUILD_ID = /__XUI_BUILD_ID__/g;
+const BUILD_META = /(<meta\s+name="build-id"\s+content=")[^"]*(")/i;
+const SW_BUILD_ID = /__BUILD_ID__/g;
 
 function injectBuildId(html, id) {
   return html.replace(BUILD_META, `$1${id}$2`);
@@ -118,16 +118,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 与线上 /.build-info 同一份 JSON：js/build.js 靠它判断「发布端换没换版本」
-  if (urlPath === "/.build-info") {
+  // 与线上 /build.json 同一份 JSON：js/build.js 靠它判断「发布端换没换版本」。
+  // 字段与工作区其它站点同一套 schema（唯一真源是发布出来的 build.json）：
+  //   { buildId, commit, commitShort, builtAt, repo }
+  // 本地没有可溯源的 commit，用全 0 占位；buildId 才是本地判版本用的那个字段。
+  if (urlPath === "/build.json") {
     const body = JSON.stringify({
-      site: `http://127.0.0.1:${PORT}/`,
-      repo: "local",
-      commit: "dev",
-      id: devBuildId(),
-      builtAt: new Date().toISOString(),
-      deployer: process.env.USERNAME || process.env.USER || "local",
-      source: "scripts/serve.mjs",
+      buildId: devBuildId(),
+      commit: "0".repeat(40),
+      commitShort: "0".repeat(7),
+      builtAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+      repo: "xiaochengxu-dev/ui",
     });
     res.writeHead(200, { "Content-Type": MIME[".json"], "Cache-Control": "no-store" });
     res.end(body);
