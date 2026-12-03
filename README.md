@@ -1,6 +1,6 @@
 # Xiaochengxu Dev UI (`XUI`)
 
-从 `xiaozhai-dev-music-player` 提炼并融合 `color-picker` 动态配色能力与 `brandui` 令牌门禁纪律的**通用高密度桌面 / Web UI 设计系统**。
+从 `music-player` 提炼并融合 `color-picker` 动态配色能力与 `brandui` 令牌门禁纪律的**通用高密度桌面 / Web UI 设计系统**。
 
 面向 **文本编辑器 / IDE、视频编辑器 / NLE、聊天工具、网盘 / 文件管理器、常驻迷你小窗** 等多形态软件，**零外部依赖、零构建即可使用**（支持直接 `file://` 打开、WebView2 / wry / Tauri / Electron / 任意现代 Web 框架）。
 
@@ -12,7 +12,7 @@
 ## 目录结构
 
 ```text
-xiaozhai-dev-ui/
+ui/
 ├── tokens/
 │   └── tokens.json          # 机器可读令牌源（DTCG 风格：双主题 + 6套皮肤 + 间距/排版/动效/层级）
 ├── css/
@@ -90,7 +90,7 @@ xiaozhai-dev-ui/
 <head>
   <meta charset="utf-8">
   <meta name="theme-color" content="#0B0C0E">
-  <link rel="stylesheet" href="../xiaozhai-dev-ui/css/xui.css">
+  <link rel="stylesheet" href="../ui/css/xui.css">
 </head>
 <body>
   <div class="xui-shell">
@@ -101,11 +101,11 @@ xiaozhai-dev-ui/
     <main class="xui-main"><!-- 业务内容 --></main>
   </div>
 
-  <script src="../xiaozhai-dev-ui/js/theme.js"></script>
-  <script src="../xiaozhai-dev-ui/js/i18n.js"></script>
-  <script src="../xiaozhai-dev-ui/js/icons.js"></script>
-  <script src="../xiaozhai-dev-ui/js/components.js"></script>
-  <script src="../xiaozhai-dev-ui/js/xui.js"></script>
+  <script src="../ui/js/theme.js"></script>
+  <script src="../ui/js/i18n.js"></script>
+  <script src="../ui/js/icons.js"></script>
+  <script src="../ui/js/components.js"></script>
+  <script src="../ui/js/xui.js"></script>
   <script>
     XUI.init({ theme: { mode: "dark", skin: "amber" }, i18n: { defaultLocale: "zh-CN" } });
   </script>
