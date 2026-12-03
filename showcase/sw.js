@@ -19,7 +19,9 @@
  * ========================================================================== */
 "use strict";
 
-const VERSION = "__BUILD_ID__"; /* 行首、单独一行：全站统一的版本常量，发布时注入 */
+/* 全站统一的版本常量：行首、单独一行，发布时由 webhook/projects/lib/build-ui.py 注入。
+   不要在这一行后面加注释——注入器与自校验都按整行匹配。 */
+const VERSION = "__BUILD_ID__";
 var CACHE_NAME = "xui-" + VERSION;
 var BUILD_INFO_PATH = "/build.json";
 var ASSET_RE = /\.(?:css|js|mjs|json|svg|png|ico|webmanifest|woff2)$/i;
