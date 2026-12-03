@@ -314,6 +314,9 @@
 
     // 渲染用「有效档位」；state.motion 保留用户实际选择（motionExplicit 决定谁优先）。
     el.setAttribute("data-motion", effectiveMotion());
+    // 显式选择要让 reduced-motion 契约让路（否则系统 reduce 时「轻柔」会被压成 0）。
+    if (state.motionExplicit) el.setAttribute("data-motion-explicit", "1");
+    else el.removeAttribute("data-motion-explicit");
 
     syncCustomAccentStyle();
     syncMetaThemeColor();

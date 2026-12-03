@@ -68,6 +68,7 @@
         if (density && density !== "default") h.setAttribute("data-density", density);
         var motion = q.get("motion") || (p.motionSet === true ? p.motion : null);
         if (motion && motion !== "full") h.setAttribute("data-motion", motion);
+        if (motion) h.setAttribute("data-motion-explicit", "1");
         var lang = q.get("lang");
         if (lang) h.setAttribute("lang", lang);
         if (q.get("window") === "bare") h.setAttribute("data-window", "bare");

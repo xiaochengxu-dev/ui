@@ -147,10 +147,16 @@
   animation: xui-spin 760ms linear infinite;
 }
 
-/* Reduced Motion Contract: explicit data-motion="reduced" OR OS setting (unless user explicitly chose full) */
-:root[data-motion="reduced"] *,
-:root[data-motion="reduced"] *::before,
-:root[data-motion="reduced"] *::after {
+/* Reduced Motion Contract: explicit data-motion="reduced" OR OS setting
+ * (unless the user explicitly picked a tier — `data-motion-explicit="1"`)。
+ *
+ * 注意选择器只豁免「显式选择」，不是只豁免 full：否则系统 reduce 时选「轻柔」
+ * 会被一起压成 0，等于把用户的显式选择吞掉（2026-12-03 修）。
+ * `.xui-hold-fill` 是长按进度反馈（状态，不是装饰），不参与压缩。
+ */
+:root[data-motion="reduced"] *:not(.xui-hold-fill),
+:root[data-motion="reduced"] *:not(.xui-hold-fill)::before,
+:root[data-motion="reduced"] *:not(.xui-hold-fill)::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
@@ -158,9 +164,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) *,
-  :root:not([data-motion="full"]) *::before,
-  :root:not([data-motion="full"]) *::after {
+  :root:not([data-motion-explicit="1"]) *:not(.xui-hold-fill),
+  :root:not([data-motion-explicit="1"]) *:not(.xui-hold-fill)::before,
+  :root:not([data-motion-explicit="1"]) *:not(.xui-hold-fill)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
