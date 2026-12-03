@@ -420,12 +420,14 @@
 }
 
 :root[data-motion="reduced"] {
-  --d-instant: 0.01ms;
-  --d-fast: 0.01ms;
-  --d-switch: 0.01ms;
-  --d-base: 0.01ms;
-  --d-slow: 0.01ms;
-  --d-exit: 0.01ms;
+  /* 减弱档是「不动」，不是「动得极快」：0 而不是 0.01ms。
+   * 配合 motion.css 的 `animation/transition: none`，不留一帧假动画。 */
+  --d-instant: 0ms;
+  --d-fast: 0ms;
+  --d-switch: 0ms;
+  --d-base: 0ms;
+  --d-slow: 0ms;
+  --d-exit: 0ms;
   --motion-scale: 0;
   --press-scale: 1;
   --hover-lift: 0px;

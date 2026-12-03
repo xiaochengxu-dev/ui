@@ -193,7 +193,13 @@ const reducedBlocks = [
   extractBlock(motionCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/),
 ];
 const reducedOk = reducedBlocks.every(
-  (b) => b && /animation-duration/.test(b) && /transition-duration/.test(b) && /!important/.test(b)
+  // 「中和动效」有两种等价写法：把时长压到近零，或直接 `animation/transition: none`。
+  // 后者更彻底（不留一帧假动画），但必须同样带 !important 才能盖住组件级声明。
+  (b) =>
+    b &&
+    /!important/.test(b) &&
+    ((/animation-duration/.test(b) && /transition-duration/.test(b)) ||
+      (/animation:\s*none/.test(b) && /transition:\s*none/.test(b)))
 );
 if (reducedOk) pass("R-MOTION-03 — reduced-motion fallback neutralizes animation & transition durations");
 else fail("R-MOTION-03 — motion.css must disable animation/transition durations for both data-motion=reduced and prefers-reduced-motion");
