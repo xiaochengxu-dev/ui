@@ -722,5 +722,69 @@
       });
     })();
   </script>
+
+  <!-- 无边框窗口（XShell）：页面自己画标题栏区。
+       只在宿主注入的 chrome.frameless 为真时生效；浏览器里这段什么都不做。 -->
+  <script>
+    (function () {
+      var shell = window.__XSHELL__;
+      if (!shell || !shell.chrome || !shell.chrome.frameless) return;
+      document.documentElement.setAttribute("data-frameless", "1");
+
+      function cmd(action, extra) {
+        var args = { action: action };
+        if (extra) { for (var k in extra) { args[k] = extra[k]; } }
+        shell.call("win.chrome", args).catch(function () { /* 壳拒绝就维持现状 */ });
+      }
+
+      var ICONS = {
+        minimize: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"></line></svg>',
+        toggle_maximize: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"></rect></svg>',
+        close: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="7" y1="7" x2="17" y2="17"></line><line x1="17" y1="7" x2="7" y2="17"></line></svg>'
+      };
+      var INTERACTIVE = "button, a, input, select, textarea, [role=button], .xui-seg, .xui-toggle";
+
+      var bar = document.querySelector(".sc-topbar");
+      if (bar) {
+        bar.addEventListener("mousedown", function (e) {
+          if (e.button !== 0) return;
+          if (e.target.closest(INTERACTIVE)) return;
+          cmd("start_drag");
+        });
+        bar.addEventListener("dblclick", function (e) {
+          if (e.target.closest(INTERACTIVE)) return;
+          cmd("toggle_maximize");
+        });
+
+        var group = document.createElement("div");
+        group.className = "sc-winbar";
+        [["minimize", "最小化"], ["toggle_maximize", "最大化 / 还原"], ["close", "关闭"]].forEach(function (spec) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "sc-winbar-btn" + (spec[0] === "close" ? " is-close" : "");
+          b.title = spec[1];
+          b.setAttribute("aria-label", spec[1]);
+          b.innerHTML = ICONS[spec[0]];
+          b.addEventListener("click", function (e) { e.stopPropagation(); cmd(spec[0]); });
+          group.appendChild(b);
+        });
+        bar.appendChild(group);
+      }
+
+      [["e", "east"], ["w", "west"], ["n", "north"], ["s", "south"],
+       ["ne", "north_east"], ["nw", "north_west"], ["se", "south_east"], ["sw", "south_west"]]
+        .forEach(function (d) {
+          var z = document.createElement("div");
+          z.className = "sc-resize sc-resize-" + d[0];
+          z.setAttribute("aria-hidden", "true");
+          z.addEventListener("mousedown", function (e) {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            cmd("start_resize", { direction: d[1] });
+          });
+          document.body.appendChild(z);
+        });
+    })();
+  </script>
 </body>
 </html>

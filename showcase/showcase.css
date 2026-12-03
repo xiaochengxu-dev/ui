@@ -363,3 +363,43 @@
     display: none;
   }
 }
+
+/* ---------- 无边框窗口（XShell）：页面自绘窗控 ----------
+ * 只在宿主注入 chrome.frameless 时由页尾脚本点亮（html[data-frameless="1"]）；
+ * 浏览器里不显示、不占位。顶部空白是拖动区，边缘是原生 resize 热区。 */
+.sc-winbar { display: none; }
+:root[data-frameless="1"] .sc-winbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-0-5);
+  margin-left: var(--s-2);
+}
+.sc-winbar-btn {
+  width: 30px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-2);
+  cursor: default;
+}
+.sc-winbar-btn:hover { background: var(--bg-elev-3); color: var(--text-1); }
+.sc-winbar-btn.is-close:hover { background: var(--danger); color: var(--text-on-accent); }
+
+.sc-resize { display: none; }
+:root[data-frameless="1"] .sc-resize {
+  display: block;
+  position: fixed;
+  z-index: 9999;
+}
+:root[data-frameless="1"] .sc-resize-e { top: var(--s-1-5); bottom: var(--s-1-5); right: 0; width: 6px; cursor: e-resize; }
+:root[data-frameless="1"] .sc-resize-w { top: var(--s-1-5); bottom: var(--s-1-5); left: 0; width: 6px; cursor: w-resize; }
+:root[data-frameless="1"] .sc-resize-n { left: var(--s-1-5); right: var(--s-1-5); top: 0; height: 6px; cursor: n-resize; }
+:root[data-frameless="1"] .sc-resize-s { left: var(--s-1-5); right: var(--s-1-5); bottom: 0; height: 6px; cursor: s-resize; }
+:root[data-frameless="1"] .sc-resize-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: ne-resize; }
+:root[data-frameless="1"] .sc-resize-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nw-resize; }
+:root[data-frameless="1"] .sc-resize-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
+:root[data-frameless="1"] .sc-resize-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
