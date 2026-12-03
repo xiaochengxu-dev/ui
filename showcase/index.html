@@ -66,7 +66,7 @@
         if (skin && skin !== "amber") h.setAttribute("data-skin", skin);
         var density = q.get("density") || p.density;
         if (density && density !== "default") h.setAttribute("data-density", density);
-        var motion = q.get("motion") || p.motion;
+        var motion = q.get("motion") || (p.motionSet === true ? p.motion : null);
         if (motion && motion !== "full") h.setAttribute("data-motion", motion);
         var lang = q.get("lang");
         if (lang) h.setAttribute("lang", lang);

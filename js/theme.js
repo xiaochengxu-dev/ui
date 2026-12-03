@@ -180,6 +180,22 @@
     return "dark";
   }
 
+  // 有效动效档位：系统偏好只在「用户没显式选过」时生效。
+  // 只用于渲染 / 展示，绝不回写 state.motion —— 否则换主题时的 savePersisted()
+  // 会把系统降级出来的 reduced 当成用户选择永久存下来（v1 的 bug，见 loadPersisted）。
+  function effectiveMotion() {
+    if (
+      !state.motionExplicit &&
+      state.motion === "full" &&
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return "reduced";
+    }
+    return state.motion;
+  }
+
   function loadPersisted() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -190,8 +206,14 @@
         if (normalizeHex(saved.customAccent)) state.customAccent = normalizeHex(saved.customAccent);
         if (VALID_DENSITIES.indexOf(saved.density) >= 0) state.density = saved.density;
         if (VALID_MOTIONS.indexOf(saved.motion) >= 0) {
-          state.motion = saved.motion;
-          state.motionExplicit = true;
+          // 旧版 bug：系统 reduced 会被 applyDOM 写回内存，随后任何一次换肤都把它存成
+          // 「用户显式选择」。这类值没有 motionSet 标记，按「没选过」处理，让系统偏好
+          // 重新决定；用户真想要的档位点一下就会带上 motionSet 再存一次。
+          var legacyDerived = saved.motion === "reduced" && saved.motionSet !== true;
+          if (!legacyDerived) {
+            state.motion = saved.motion;
+            state.motionExplicit = true;
+          }
         }
       }
     } catch (e) { /* storage disabled */ }
@@ -223,13 +245,19 @@
 
   function savePersisted() {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      var data = {
         mode: state.mode,
         skin: state.skin,
         customAccent: state.customAccent,
-        density: state.density,
-        motion: state.motion
-      }));
+        density: state.density
+      };
+      // 只有用户显式选过的档位才落盘；跟着系统走的时候不写，避免把「当前系统的降级」
+      // 固化成用户偏好（v1 的 reduced 就是这样被粘住的）。
+      if (state.motionExplicit) {
+        data.motion = state.motion;
+        data.motionSet = true;
+      }
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (e) { /* ignore */ }
   }
 
@@ -268,7 +296,7 @@
     var el = document.documentElement;
     state.resolvedTheme = state.mode === "system" ? resolveSystemTheme() : state.mode;
 
-    if (animate && state.motion !== "reduced") {
+    if (animate && effectiveMotion() !== "reduced") {
       el.classList.add("xui-theme-transition");
       clearTimeout(transitionTimer);
       transitionTimer = setTimeout(function () {
@@ -284,16 +312,8 @@
     if (state.density === "default") el.removeAttribute("data-density");
     else el.setAttribute("data-density", state.density);
 
-    // Default (non-explicit) "full" resolves against the OS preference so the UI
-    // reflects reality: users with prefers-reduced-motion see "reduced" active and
-    // get no animations; everyone else gets full motion. An explicit user choice
-    // (setMotion / ?motion= / persisted) always wins and writes data-motion directly.
-    if (!state.motionExplicit && state.motion === "full" && typeof window !== "undefined" && window.matchMedia) {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        state.motion = "reduced";
-      }
-    }
-    el.setAttribute("data-motion", state.motion);
+    // 渲染用「有效档位」；state.motion 保留用户实际选择（motionExplicit 决定谁优先）。
+    el.setAttribute("data-motion", effectiveMotion());
 
     syncCustomAccentStyle();
     syncMetaThemeColor();
@@ -324,7 +344,7 @@
       customAccent: state.customAccent,
       activeAccent: activeHex,
       density: state.density,
-      motion: state.motion
+      motion: effectiveMotion()
     };
   }
 

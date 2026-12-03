@@ -231,6 +231,10 @@
   gap: var(--s-1-5);
   cursor: pointer;
   white-space: nowrap;
+  /* 滑块 .xui-seg-indicator 是绝对定位元素，会盖在未定位的按钮之上；
+   * 抬到它上面，否则当前项的文字被胶囊整个遮住（只剩一个空方块）。 */
+  position: relative;
+  z-index: 1;
   transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
 }
 
