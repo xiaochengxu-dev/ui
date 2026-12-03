@@ -99,6 +99,11 @@ add_header Cache-Control "no-cache" always;
 
 ### 2.4 建议（最小改动、不动文件名）
 
+> **2026-12-03 落地状态**：`?v=` 版本化 + immutable 已上线；但 **HTML 最终没有停在 `no-cache`**，
+> 全站统一改成 `max-age=0, stale-while-revalidate=86400`（口径见 `www/AGENTS.md` 与
+> `.github/docs/webapp-spec.md` 的 `WEB-11`）：迁移到香港本地服务后一次 304 约 20ms，
+> 而 SWR 让「有缓存时首屏零等待」，新鲜度交给 `/build.json` 探针。
+
 **静态资源用 `?v=<build-id>` 版本化 + immutable，HTML 保持 no-cache。**
 
 - `build-id` 已经有了（`<commit>@<builtAt>`），`deploy.sh` 已经在注入页面。
