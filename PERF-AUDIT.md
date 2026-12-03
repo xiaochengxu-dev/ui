@@ -27,18 +27,27 @@ HTTP/3 在你这套链路上是最后一位，不是它导致"慢"。
 
 ### 1.1 链路事实（curl / openssl 实测）
 
+> **2026-12-03 复核（本节以下三个数字已过期，按这里为准）**：
+> 静态站已迁到香港本地服务（容器 `xiaochengxu-static` 挂 `/srv/sites/xiaochengxu`，
+> 边缘 `proxy_pass 127.0.0.1:8082`），**「HK → frps → mf01」的隧道税对静态资源已不存在**——
+> 隧道只剩 `webhook.xiaochengxu.dev`。在香港主机上实测：
+> 容器直取 **0.3 ms**、公网 HTML（ALPN=h2）**23.6 ms**、单资源 **21–38 ms**、304 再验证 **15–22 ms**；
+> `Alt-Svc: h3=":443"; ma=3600` 已宣告（HTTP/3 已启用）。
+> 也就是说：现在 Slow 的原因是**客户端到香港的 RTT + 连接建立**，不是回源穿透。
+
 | 项 | 实测值 | 说明 |
 | --- | --- | --- |
 | DNS | A → `190.92.241.251` | 权威 NS 是 Cloudflare，但记录**只有 DNS，没有橙云代理** |
 | CDN | 无 | 响应头没有 `cf-ray` / `cf-cache-status` / `via` |
 | TLS | TLSv1.3 · `TLS_AES_256_GCM_SHA384` | Let's Encrypt，HK 源站直接终结 |
-| ALPN | **h2** | 浏览器走 HTTP/2（curl 版没编 h2，所以 curl 里看到的是 HTTP/1.1） |
-| Alt-Svc | **无** | 浏览器不会尝试 QUIC → **HTTP/3 完全没启用** |
+| ALPN | **h2** | 浏览器走 HTTP/2（本机 curl 版没编 h2，所以 curl 里看到的是 HTTP/1.1） |
+| Alt-Svc | ~~无~~ → **`h3=":443"; ma=3600`** | 2026-12-01 起边缘已宣告 QUIC，浏览器会尝试 HTTP/3 |
 | 首字节 | HTML TTFB **211 ms**（DNS 95 + TCP 65 + TLS 104） | 40 KB HTML 只用了 28 ms 传完 → **延迟瓶颈，不是带宽** |
-| 单资源 TTFB | CSS/JS **110–190 ms** | 每个请求都要 HK → frps → mf01 → 回程，固定多 ~1 RTT（~60 ms 隧道税） |
-| 304 再验证 | 正常工作（ETag + Last-Modified 都在） | 但一次 304 也是 **116–190 ms** |
+| 单资源 TTFB | ~~CSS/JS 110–190 ms~~ → **21–38 ms** | 静态文件在香港本地出；旧值来自「HK → frps → mf01」时代 |
+| 304 再验证 | 正常工作（ETag + Last-Modified 都在） | ~~116–190 ms~~ → **15–22 ms** |
 
-> 结论：`no-cache` 的代价在这里被隧道放大。普通 CDN 站点上 19 个 304 是"几乎免费"，在你这套链路上是"19 次穿透"。
+> 结论：`no-cache` 的代价曾经被隧道放大（19 次 304 = 19 次穿透）；迁移后一次 304 约 20 ms，
+> 代价回到「一次 RTT 的零头」。**真正还贵的是首屏串行链与连接建立，不是 304 次数。**
 
 ### 1.2 页面载荷（实测文件大小 + Node zlib 实压）
 
@@ -80,7 +89,7 @@ add_header Cache-Control "no-cache" always;
 
 ### 2.2 为什么"感觉慢"
 
-- 每次进入页面：浏览器对 18–20 个 URL 逐个 `If-None-Match` → nginx 逐个代理到 mf01 → 每个 ~110–190 ms。h2 复用了连接，但**穿透次数没变**。
+- 每次进入页面：浏览器对 18–20 个 URL 逐个 `If-None-Match`（迁移后每个约 **15–22 ms**，且静态文件在香港本地；旧值 ~110–190 ms 来自经 mf01 的时代）。h2 复用了连接，代价主要是校验次数而不是字节。
 - 即使全部命中 304，也要等一整轮 RTT + 源站处理才能首绘。
 - 最讽刺的一点：**图标和 og.png 这类"一辈子不变"的字节，也在跟着每次访问排队回源**（og.png 还有 91 KB，链接预览爬虫每次都全量拉）。
 
@@ -132,7 +141,7 @@ server {
 | 场景 | 现在 | 改后 |
 | --- | --- | --- |
 | 冷访问 | 20 请求 / 288 KB | 20 请求 / 70 KB（开了压缩） |
-| 重复访问 | 20 个 304 / 1–2 RTT / 每请求 110–190 ms | **1 个 304（HTML）** / 其余走磁盘缓存 |
+| 重复访问 | 20 个 304 / 每请求 ~~110–190 ms~~ → **15–22 ms**（迁移后）| **1 个 304（HTML）** / 其余走磁盘缓存 |
 | 发布后用旧标签页 | 全部重拉（可能新旧混用） | 旧 `?v=` 命中缓存，**要么全旧、要么全新**，不会混搭 |
 
 **顺手要改的门禁**（否则 CI 会红）：
@@ -214,7 +223,7 @@ charset_types text/css application/javascript application/json application/manif
 
 | 检查 | 结果 |
 | --- | --- |
-| 响应头 `Alt-Svc` | 无 → 浏览器连 QUIC 都不会尝试 |
+| 响应头 `Alt-Svc` | ~~无~~ → **已宣告 `h3=":443"`**（2026-12-03 复核，HTTP/3 已启用） |
 | DNS | Cloudflare 权威，但记录是 **DNS only**（无 `cf-ray`）→ 没有边缘层 |
 | 源站 | HK nginx 1.30.7，`openssl s_client -alpn` 只协商出 `h2` |
 | 端口 | 没有 UDP 443 的 QUIC 监听 |
@@ -303,7 +312,7 @@ const CACHE = `xui-${self.__BUILD_ID__}`;   // 部署时注入，和 build.json 
 
 ## 6. 首屏 / 感知性能（便宜且见效快）
 
-### 6.1 干掉 `@import` 瀑布（省 1 个串行 RTT ≈ 110–190 ms）
+### 6.1 干掉 `@import` 瀑布（省 1 个串行 RTT；迁移后约 20–40 ms，旧链路下才是 110–190 ms）
 
 `css/xui.css` 是 445 B 的壳，里面 6 条 `@import`：
 
@@ -381,7 +390,7 @@ HTML → xui.css（1 RTT，211→350 ms）→ 6 个 import（再 1 RTT，→ ~45
 | `locales/*.json` | 打包上线 2.2 KB，但页面**不 fetch**（i18n 词典内建在 `js/i18n.js`），只是外部项目的示例资源 | 保留，无害 |
 | `og.png` 91 KB | 浏览器不加载，只有爬虫拉 | 长缓存 + 已经是 PNG，可考虑转 WebP/AVIF 但爬虫兼容性优先，别动 |
 | `grep serviceWorker` | 零命中 | 见第 5 节 |
-| 隧道税 ~60 ms/请求 | HK → frps → mf01 每次多一跳 | 长期解法：静态目录直接丢 HK 本机，或 HK 加代理缓存（这比 HTTP/3 值钱得多） |
+| 隧道税 ~60 ms/请求 | ~~HK → frps → mf01 每次多一跳~~ → **已不存在**：静态目录已直接放香港（`/srv/sites/xiaochengxu`），容器本地服务；隧道只剩 webhook | 无需再优化；剩余成本是「客户端 ↔ 香港」的 RTT 与连接建立 |
 
 ---
 
@@ -391,7 +400,7 @@ HTML → xui.css（1 RTT，211→350 ms）→ 6 个 import（再 1 RTT，→ ~45
 | --- | --- | --- | --- |
 | **P0-1** | mf01 vhost 开 `gzip`（+ `gzip_vary` / `gzip_types`） | 288 KB → **70 KB**，弱网首载直接砍 3/4 | 改 6 行，`nginx -t` 可验证 |
 | **P0-2** | `?v=<build-id>` + `immutable` 长缓存，HTML 保持 no-cache | 重复访问 **20 个 304 → 1 个**；旧标签页不再新旧混搭 | 改 `deploy.sh` + vhost + 门禁 |
-| **P1-1** | showcase 直链 8 个 CSS，删掉 `@import` 瀑布 | 首绘提前 **1 个 RTT（110–190 ms）** | 改 7 行 HTML |
+| **P1-1** | showcase 直链 8 个 CSS，删掉 `@import` 瀑布 | 首绘提前 **1 个 RTT（迁移后 20–40 ms；旧链路 110–190 ms）** | 改 7 行 HTML |
 | **P1-2** | `<head>` 内联主题引导 | 消除浅色用户的深色闪帧 | 6 行内联 |
 | **P1-3** | 脚本 `defer` + `fetch` 超时 + `charset` | 可交互更早；轮询不再可能挂死 | 小 |
 | **P2** | Service Worker（build-id 做缓存名） | 二次访问 ≈ 0 请求 + 可离线 | 中，需和刷新链路协同 |

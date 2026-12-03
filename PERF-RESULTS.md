@@ -221,10 +221,12 @@ node scripts/bench.mjs --url https://ui.xiaochengxu.dev --label prod-after
 2. **已发布**：`8d16cf2` 已由 webhook 部署上线（见 §四）。后续再改，push 即发布；
    发布后跑 `node scripts/bench.mjs --url https://ui.xiaochengxu.dev` 复核。
 3. **`?v=` 让 HTML 每次发布都变**（本来就变），所以 HTML 的 304 无法消除 —— 这是自动刷新的代价，认了。
-4. **brotli 没上**：官方 nginx 镜像不带 `ngx_brotli`，gzip 已经拿到 75%，再上 brotli 只多省 ~11 KB，
-   不值得为此换镜像。真要上，预压缩 `.br` + `brotli_static on`（需要模块）。
-5. **隧道税没消**：每个请求仍要 HK → frps → mf01 多花 ~60 ms。长期解法是把静态目录直接放香港，
-   或给香港加一层代理缓存 —— 比 HTTP/3 值钱得多。
+4. ~~**brotli 没上**~~ → **2026-12-03 已上**：mf01 装了 brotli CLI，发布期预压缩 `.br` + 容器
+   `brotli_static on`，八站 br 实测命中；比 gzip 再省约 20%（对 ui 就是 CSP/JS 那几十 KB）。
+5. ~~**隧道税没消**~~ → **已消**：静态目录已经直接放在香港（`/srv/sites/xiaochengxu`，
+   容器本地服务，边缘 `proxy_pass 127.0.0.1:8082`），隧道只剩 `webhook.xiaochengxu.dev`。
+   实测容器直取 0.3 ms、公网单资源 21–38 ms、304 再验证 15–22 ms。
+   **剩下最贵的一段是「客户端 ↔ 香港」的 RTT 与连接建立**，不是回源穿透。
 
 ---
 
