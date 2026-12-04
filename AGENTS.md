@@ -30,6 +30,10 @@ JSON 可解析、JS 过语法、nginx vhost 关键约定没被改坏、仓库里
 - **页面资源带 `?v=<buildId>`、manifest 图标也带**：由 `build-ui.py` 注入（图标不版本化的话，
   改图标后已装桌面的图标最多旧 7 天）。**版本身份**是 `/build.json`（`no-store`），
   页面轮询它自动换版（`js/build.js`）。
+- **`tools/gen-icons.ps1` 必须是 UTF-8 带 BOM**：它含中文，而本机只有 Windows PowerShell 5.1
+  （没有 `pwsh`）——5.1 按 ANSI 读无 BOM 的 UTF-8 会把字符串里的引号吞掉，脚本直接 ParserError，
+  也就是「改完 `showcase/favicon.svg` 却重跑不了生成器」。`npm run ci` 里有一条
+  「PowerShell 脚本均带 UTF-8 BOM」在守这个；新增本仓 `.ps1` 也要带 BOM（LF 也一样能跑）。
 
 ## 下游
 
