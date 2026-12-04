@@ -2,7 +2,7 @@
   XUI 图标 / 分享卡生成器（仅用 Windows 自带 GDI+，不引入任何依赖）
 
   视觉源：showcase/favicon.svg。本脚本的几何参数与那份 SVG 严格同构
-  （32 网格 / 圆角 7 / X 笔画 3.4 / 圆头 / 强调色 #FF7A45 / 墨色 #0B0C0E），
+  （32 网格 / 圆角 7 / X 笔画 3.4 / 圆头 / 强调色 #FF7A45 / 墨色 #14161A），
   改形状请先改 favicon.svg，再回来重跑本脚本，两边就不会漂。
 
   产物（全部落 showcase/，随发布白名单目录一起上线）：
@@ -27,7 +27,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Out  = Join-Path $Root "showcase"
 
 $Accent = [System.Drawing.ColorTranslator]::FromHtml("#FF7A45")
-$Ink    = [System.Drawing.ColorTranslator]::FromHtml("#0B0C0E")
+$Ink    = [System.Drawing.ColorTranslator]::FromHtml("#14161A")
 
 if (-not (Test-Path $Out)) { throw "找不到输出目录：$Out" }
 
